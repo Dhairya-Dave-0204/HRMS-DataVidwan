@@ -4,7 +4,7 @@ function App() {
 
   return (
     <>
-      <h1>HElkloo</h1>
+      <h1 className='text-5xl text-blue-500'>HElkloo</h1>
     </>
   )
 }

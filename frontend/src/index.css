@@ -1,75 +1,81 @@
 @import "tailwindcss";
 
+/* ============== Root Variables =============== */
+
 :root {
-  /*Fonts*/
-  --font-sans: "Roboto", sans-serif;
+  /* Fonts */
+  --app-font-sans: "Roboto", sans-serif;
 
   /* Brand Colors */
-  --color-primary: #06055e;
-  --color-secondary: #44a08f;
+  --brand-primary: #06055e;
+  --brand-secondary: #44a08f;
 
   /* Interactive States */
-  --color-primary-hover: #05044d;
-  --color-secondary-hover: #378574;
+  --brand-primary-hover: #05044d;
+  --brand-secondary-hover: #378574;
 
   /* Background Colors */
-  --color-background: #f8fafc;
-  --color-surface: #ffffff;
-  --color-card: #ffffff;
+  --app-background: #f8fafc;
+  --app-surface: #ffffff;
+  --app-card: #ffffff;
 
   /* Text Colors */
-  --color-text-primary: #171923;
-  --color-text-secondary: #64748b;
-  --color-text-muted: #94a3b8;
-  --color-text-inverse: #ffffff;
+  --app-text-primary: #171923;
+  --app-text-secondary: #64748b;
+  --app-text-muted: #94a3b8;
+  --app-text-inverse: #ffffff;
 
   /* Border Colors */
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --app-border: #e2e8f0;
+  --app-border-strong: #cbd5e1;
 
   /* Accent Colors */
-  --color-accent: #44a08f;
-  --color-accent-background: #edf7f5;
+  --app-accent: #44a08f;
+  --app-accent-background: #edf7f5;
 
   /* Status Colors */
-  --color-success: #16a34a;
-  --color-warning: #d97706;
-  --color-error: #dc2626;
-  --color-info: #2563eb;
+  --app-success: #16a34a;
+  --app-warning: #d97706;
+  --app-error: #dc2626;
+  --app-info: #2563eb;
 }
 
-/* Tailwind CSS v4 Theme */
-@theme {
+/* ============== Tailwind CSS v4 Theme =============== */
+
+@theme inline {
+  /* Fonts */
+  --font-sans: var(--app-font-sans);
+
   /* Brand */
-  --color-primary: var(--color-primary);
-  --color-secondary: var(--color-secondary);
-  --color-primary-hover: var(--color-primary-hover);
-  --color-secondary-hover: var(--color-secondary-hover);
+  --color-primary: var(--brand-primary);
+  --color-secondary: var(--brand-secondary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-secondary-hover: var(--brand-secondary-hover);
 
   /* Backgrounds */
-  --color-background: var(--color-background);
-  --color-surface: var(--color-surface);
-  --color-card: var(--color-card);
+  --color-background: var(--app-background);
+  --color-surface: var(--app-surface);
+  --color-card: var(--app-card);
 
   /* Text */
-  --color-text-primary: var(--color-text-primary);
-  --color-text-secondary: var(--color-text-secondary);
-  --color-text-muted: var(--color-text-muted);
-  --color-text-inverse: var(--color-text-inverse);
+  --color-text-primary: var(--app-text-primary);
+  --color-text-secondary: var(--app-text-secondary);
+  --color-text-muted: var(--app-text-muted);
+  --color-text-inverse: var(--app-text-inverse);
 
   /* Borders */
-  --color-border: var(--color-border);
-  --color-border-strong: var(--color-border-strong);
+  --color-border: var(--app-border);
+  --color-border-strong: var(--app-border-strong);
 
   /* Accents */
-  --color-accent: var(--color-accent);
-  --color-accent-background: var(--color-accent-background);
+  --color-accent: var(--app-accent);
+  --color-accent-background: var(--app-accent-background);
 
   /* Status */
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-error: var(--color-error);
-  --color-info: var(--color-info);
+  --color-success: var(--app-success);
+  --color-warning: var(--app-warning);
+  --color-error: var(--app-error);
+  --color-info: var(--app-info);
 }
 
 /* ============== Global Base =============== */
@@ -102,8 +108,9 @@ html {
 }
 
 body {
-  font-family: "Roboto", sans-serif;
-  background-color: var(--color-background);
+  font-family: var(--app-font-sans);
+  background-color: var(--app-background);
+  color: var(--app-text-primary);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

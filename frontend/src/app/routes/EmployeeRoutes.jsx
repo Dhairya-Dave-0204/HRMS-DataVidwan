@@ -8,19 +8,13 @@ import { Route, Navigate } from "react-router-dom";
 
 const EmployeeRoutes = (
   <>
-    <Route
-      index
-      element={<Navigate to="dashboard" replace />}
-    />
+    <Route index element={<Navigate to="dashboard" replace />} />
 
     {/* <Route path="dashboard" element={<Dashboard />} />
     <Route path="profile" element={<Profile />} />
     <Route path="attendance" element={<Attendance />} />
     <Route path="leaves" element={<Leaves />} />
-    <Route
-      path="daily-work-report"
-      element={<DailyWorkReport />}
-    /> */}
+    <Route path="daily-work-report" element={<DailyWorkReport />} /> */}
   </>
 );
 

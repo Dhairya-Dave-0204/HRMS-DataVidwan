@@ -1,10 +1,16 @@
-import { Route } from "react-router-dom";
+import { Route, Navigate } from "react-router-dom";
 
 import AuthLayout from "@/app/layouts/AuthLayout";
 
+import { Login, ForgotPassword } from "@/core/auth/pages/authPages.index";
+
 const GuestRoutes = (
   <Route element={<AuthLayout />}>
-    <Route path="/" element={<h1>HELLO Guest route</h1>} />
+    <Route path="/login" element={<Login />} />
+
+    <Route path="/forgot-password" element={<ForgotPassword />} />
+
+    <Route path="/" element={<Navigate to="/login" replace />} />
   </Route>
 );
 

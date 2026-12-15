@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
-import { env } from "#/config/environment";
+import { env } from "#src/config/environment";
+import dns from "node:dns";
+
+// Temporary DNS workaround for local development
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 export const connectDB = async () => {
   try {

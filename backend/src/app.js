@@ -3,8 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 
-import { env } from "#/config/environment";
-
+import { env } from "#src/config/environment";
 const app = express();
 
 // Security middleware

@@ -1,26 +1,63 @@
 import { useState, useId } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import { useAuth } from "@/core/auth/useAuth";
 
-export default function AuthLayout({ onSubmit = () => {} }) {
+export default function Login({ onSubmit }) {
+  const navigate = useNavigate();
+  const { isAuthenticated, isLoading, isDemoEnabled, demoCredentials, login } =
+    useAuth();
+
   const [form, setForm] = useState({
     email: "",
     password: "",
   });
 
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
 
   const emailId = useId();
   const passwordId = useId();
 
+  if (!isLoading && isAuthenticated) {
+    return <Navigate to="/employee/dashboard" replace />;
+  }
+
   const update = (e) => {
+    if (error) setError("");
     setForm({
       ...form,
       [e.target.name]: e.target.value,
     });
   };
 
+  const fillDemoCredentials = () => {
+    if (!demoCredentials) return;
+    setError("");
+    setForm({
+      email: demoCredentials.email,
+      password: demoCredentials.password,
+    });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit(form);
+    setError("");
+
+    if (onSubmit) {
+      onSubmit(form);
+      return;
+    }
+
+    try {
+      login(form);
+      toast.success("Logged in with demo credentials");
+      navigate("/employee/dashboard", { replace: true });
+    } catch (err) {
+      const message = err?.message || "Unable to login.";
+      setError(message);
+      toast.error(message);
+    }
   };
 
   return (
@@ -107,13 +144,22 @@ export default function AuthLayout({ onSubmit = () => {} }) {
 
           {/* Forgot Password */}
           <div className="flex justify-end">
-            <a
-              href="#forgot-password"
+            <Link
+              to="/forgot-password"
               className="text-sm font-semibold transition text-secondary hover:text-secondary-hover"
             >
               Forgot Password?
-            </a>
+            </Link>
           </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="px-3 py-2 text-sm text-red-600 border border-red-200 rounded-lg bg-red-50"
+            >
+              {error}
+            </p>
+          )}
 
           {/* Login Button */}
           <button
@@ -123,6 +169,25 @@ export default function AuthLayout({ onSubmit = () => {} }) {
             Login →
           </button>
         </form>
+
+        {isDemoEnabled && demoCredentials && (
+          <div className="p-3.5 mt-5 border rounded-lg bg-surface border-border">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs text-text-secondary">
+                <p className="font-semibold text-text-primary">Demo Account</p>
+                <p>Email: {demoCredentials.email}</p>
+                <p>Password: {demoCredentials.password}</p>
+              </div>
+              <button
+                type="button"
+                onClick={fillDemoCredentials}
+                className="px-3 py-1.5 text-xs font-semibold text-white transition rounded-md shrink-0 bg-primary hover:opacity-90"
+              >
+                Use Demo
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Footer */}
         <div className="pt-5 mt-8 text-center border-t border-border">

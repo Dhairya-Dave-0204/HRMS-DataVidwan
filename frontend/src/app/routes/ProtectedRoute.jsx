@@ -1,11 +1,10 @@
 import { Navigate, Outlet } from "react-router-dom";
 import PageLoadingFallback from "@/shared/components/PageLoadingFallback/PageLoadingFallback";
 
-// import { useAuth } from "@/core/auth/useAuth";
+import { useAuth } from "@/core/auth/useAuth";
 
 function ProtectedRoute() {
-  // const { isAuthenticated, isLoading } = useAuth();
-  let isLoading, isAuthenticated;
+  const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return <PageLoadingFallback />;

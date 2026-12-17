@@ -13,6 +13,15 @@ export const env = {
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN,
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
+
+  // For inital employee seeding into db
+  SEED: {
+  EMPLOYEE_EMAIL: process.env.SEED_EMPLOYEE_EMAIL,
+  EMPLOYEE_PASSWORD: process.env.SEED_EMPLOYEE_PASSWORD,
+  EMPLOYEE_CODE: process.env.SEED_EMPLOYEE_CODE,
+  EMPLOYEE_FIRST_NAME: process.env.SEED_EMPLOYEE_FIRST_NAME,
+  EMPLOYEE_LAST_NAME: process.env.SEED_EMPLOYEE_LAST_NAME,
+},
 };
 
 if (!env.MONGO_URI) {

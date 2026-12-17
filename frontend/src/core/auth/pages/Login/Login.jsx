@@ -51,6 +51,7 @@ export default function Login({ onSubmit }) {
 
     try {
       login(form);
+      sessionStorage.removeItem("hrms_today_task_popup_shown");
       toast.success("Logged in with demo credentials");
       navigate("/employee/dashboard", { replace: true });
     } catch (err) {

@@ -6,7 +6,8 @@
   "main": "server.js",
   "scripts": {
     "server": "nodemon ./src/server.js",
-    "seed": "node ./src/scripts/seed.js"
+    "seed": "node ./src/scripts/seed.js",
+    "test:auth": "node ./src/scripts/testAuth.js"
   },
   "imports": {
     "#src/*": "./src/*.js"

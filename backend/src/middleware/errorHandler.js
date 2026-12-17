@@ -113,7 +113,6 @@ const normalizeError = (error) => {
  */
 
 export const errorHandler = (error, req, res, next) => {
-  // Delegate if a response has already started
   if (res.headersSent) {
     return next(error);
   }
@@ -122,16 +121,12 @@ export const errorHandler = (error, req, res, next) => {
 
   let statusCode = normalizedError.statusCode;
 
-  /*
-   * Validate HTTP Status Code
-   */
-
   if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) {
     statusCode = 500;
   }
 
   /*
-   * Error Logging
+   * Log server-side errors.
    */
 
   if (statusCode >= 500) {
@@ -147,29 +142,24 @@ export const errorHandler = (error, req, res, next) => {
   }
 
   /*
-   * Standardized Error Response
+   * Construct a safe and consistent error response.
    */
 
   const response = {
     statusCode,
     data: null,
+
     message:
-      statusCode >= 500
-        ? statusCode === 503
-          ? "Database service is temporarily unavailable."
-          : "Internal server error."
-        : normalizedError.message,
+      statusCode === 503
+        ? "Service temporarily unavailable."
+        : statusCode >= 500
+          ? "Internal server error."
+          : normalizedError.message,
+
     success: false,
+
     errors: statusCode >= 500 ? [] : normalizedError.errors || [],
   };
-
-  /*
-   * Expose original stack trace only in development
-   */
-
-  if (env.NODE_ENV === "development") {
-    response.stack = error.stack;
-  }
 
   return res.status(statusCode).json(response);
 };

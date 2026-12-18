@@ -15,7 +15,7 @@ import { verifyAccessToken } from "#src/modules/auth/utils/accessToken";
 export const authenticate = asyncHandler(async (req, res, next) => {
   /*
    * 1. Extract access token.
-   */   
+   */
 
   const authorization = req.get("authorization");
 
@@ -35,9 +35,7 @@ export const authenticate = asyncHandler(async (req, res, next) => {
    * 2. Verify access token.
    */
 
-  const { userId, sessionId } = verifyAccessToken({
-    token,
-  });
+  const { userId, sessionId } = verifyAccessToken(token);
 
   /*
    * 3. Retrieve current session and user.

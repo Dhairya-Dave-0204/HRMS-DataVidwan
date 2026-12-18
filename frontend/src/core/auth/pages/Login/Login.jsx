@@ -1,26 +1,66 @@
-import { useState, useId } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useState } from "react";
 
-export default function AuthLayout({ onSubmit = () => {} }) {
+export default function Login() {
   const [form, setForm] = useState({
     email: "",
     password: "",
   });
 
   const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState({});
 
-  const emailId = useId();
-  const passwordId = useId();
+  // Handle input changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
 
-  const update = (e) => {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+
+    // Clear the error when the user starts correcting the field
+    setErrors((prev) => ({
+      ...prev,
+      [name]: "",
+    }));
   };
 
+  // Validate form fields
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!form.email.trim()) {
+      newErrors.email = "Email address is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      newErrors.email = "Please enter a valid email address.";
+    }
+
+    if (!form.password) {
+      newErrors.password = "Password is required.";
+    }
+
+    if (form.password.length < 8 || form.password.length > 16) {
+      newErrors.password = "Password must be 8 to 16 characters.";
+    }
+
+    return newErrors;
+  };
+
+  // Handle form submission
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit(form);
+
+    const validationErrors = validateForm();
+
+    setErrors(validationErrors);
+
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
+
+    // Form is valid. Backend authentication will be integrated later.
+    console.log("Form validation successful.");
   };
 
   return (
@@ -50,33 +90,36 @@ export default function AuthLayout({ onSubmit = () => {} }) {
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {/* Email */}
           <div>
             <label
-              htmlFor={emailId}
+              htmlFor="email"
               className="block mb-2 text-sm font-semibold text-text-primary"
             >
               Email Address
             </label>
 
             <input
-              id={emailId}
+              id="email"
               type="email"
               name="email"
               placeholder="Enter your email"
               autoComplete="username"
               value={form.email}
-              onChange={update}
-              required
+              onChange={handleChange}
               className="w-full px-4 py-3 transition-all border rounded-lg outline-none bg-surface border-border text-text-primary placeholder:text-text-muted focus:border-secondary focus:ring-2 focus:ring-secondary/20"
             />
+
+            {errors.email && (
+              <p className="mt-1 text-sm text-red-500">{errors.email}</p>
+            )}
           </div>
 
           {/* Password */}
           <div>
             <label
-              htmlFor={passwordId}
+              htmlFor="password"
               className="block mb-2 text-sm font-semibold text-text-primary"
             >
               Password
@@ -84,13 +127,13 @@ export default function AuthLayout({ onSubmit = () => {} }) {
 
             <div className="relative">
               <input
-                id={passwordId}
-                type={showPassword ? "text" : "password"}
+                id="password"
+                type={showPassword ? "text" : "password" }
                 name="password"
                 placeholder="Enter your password"
                 autoComplete="current-password"
                 value={form.password}
-                onChange={update}
+                onChange={handleChange}
                 required
                 className="w-full px-4 py-3 pr-20 transition-all border rounded-lg outline-none bg-surface border-border text-text-primary placeholder:text-text-muted focus:border-secondary focus:ring-2 focus:ring-secondary/20"
               />
@@ -100,9 +143,13 @@ export default function AuthLayout({ onSubmit = () => {} }) {
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute text-sm font-semibold -translate-y-1/2 right-3 top-1/2 text-secondary hover:text-secondary-hover"
               >
-                {showPassword ? "Hide" : "Show"}
+                {showPassword ? <EyeOff /> : <Eye />}
               </button>
             </div>
+
+            {errors.password && (
+              <p className="mt-1 text-sm text-red-500">{errors.password}</p>
+            )}
           </div>
 
           {/* Forgot Password */}
@@ -118,7 +165,7 @@ export default function AuthLayout({ onSubmit = () => {} }) {
           {/* Login Button */}
           <button
             type="submit"
-            className="w-full bg-secondary hover:bg-secondary-hover text-white font-semibold py-3.5 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+            className="w-full bg-secondary hover:bg-secondary-hover text-white font-semibold py-3.5 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer"
           >
             Login →
           </button>

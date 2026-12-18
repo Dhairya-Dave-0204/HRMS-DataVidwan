@@ -179,18 +179,6 @@ app.use("/api/v1/auth", authRouter);
 // app.use("/api/v1/leaves", leaveRouter);
 
 /*
- * Temporary development-only authentication tests.
- */
-
-if (env.NODE_ENV === "development") {
-  const { default: authTestRoutes } = await import(
-    "#src/modules/auth/routes/auth.test.routes"
-  );
-
-  app.use("/api/v1/auth/test", authTestRoutes);
-}
-
-/*
  * ===============================================
  * 404 Handler
  * ===============================================

@@ -350,9 +350,8 @@ export const refreshSession = async (refreshToken) => {
 
   // 6. Generate new authentication credentials.
 
-  const newRefreshToken = generateRefreshToken();
-
-  const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
+  const { token: newRefreshToken, tokenHash: newRefreshTokenHash } =
+    generateRefreshToken();
 
   const accessToken = generateAccessToken({
     userId: user._id.toString(),
@@ -394,4 +393,24 @@ export const refreshSession = async (refreshToken) => {
     refreshToken: newRefreshToken,
     expiresAt: updatedSession.expiresAt,
   };
+};
+
+export const logoutSession = async (refreshToken) => {
+  if (typeof refreshToken !== "string" || !isValidRefreshToken(refreshToken)) {
+    return;
+  }
+
+  const refreshTokenHash = hashRefreshToken(refreshToken);
+
+  await Session.updateOne(
+    {
+      refreshTokenHash,
+      revokedAt: null,
+    },
+    {
+      $set: {
+        revokedAt: new Date(),
+      },
+    },
+  );
 };

@@ -1,12 +1,19 @@
 import { ApiResponse } from "#src/utils/ApiResponse";
+import { ApiError } from "#src/utils/ApiError";
 import { asyncHandler } from "#src/utils/asyncHandler";
 
 import {
   loginEmployee,
   getCurrentUser,
+  refreshSession,
+  logoutSession,
 } from "#src/modules/auth/services/auth.service";
 
-import { setRefreshTokenCookie } from "#src/modules/auth/utils/authCookie";
+import {
+  getRefreshTokenCookie,
+  setRefreshTokenCookie,
+  clearRefreshTokenCookie,
+} from "#src/modules/auth/utils/authCookie";
 
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.validatedBody;
@@ -87,4 +94,16 @@ export const refresh = asyncHandler(async (req, res) => {
       "Access token refreshed successfully.",
     ),
   );
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const refreshToken = getRefreshTokenCookie(req);
+
+  await logoutSession(refreshToken);
+
+  clearRefreshTokenCookie(res);
+
+  return res.status(200).json(new ApiResponse(200, null, "Logout successful."));
 });

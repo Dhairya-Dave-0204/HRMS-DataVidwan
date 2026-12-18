@@ -21,7 +21,11 @@ import { resolvePermissions } from "#src/utils/permissions";
 
 import { generateAccessToken } from "#src/modules/auth/utils/accessToken";
 
-import { generateRefreshToken } from "#src/modules/auth/utils/refreshToken";
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+  isValidRefreshToken,
+} from "#src/modules/auth/utils/refreshToken";
 
 /*
  * Generate a dummy bcrypt hash once during initialization.
@@ -239,5 +243,155 @@ export const loginEmployee = async ({ email, password, userAgent }) => {
         profileImage: employee.profileImage,
       },
     },
+  };
+};
+
+export const getCurrentUser = async (auth) => {
+  const employee = await Employee.findOne({
+    userId: auth.userId,
+  })
+    .select("_id employeeCode firstName lastName")
+    .lean();
+
+  if (!employee) {
+    throw new ApiError(500, "Employee profile configuration error.");
+  }
+
+  return {
+    user: {
+      id: auth.userId,
+      email: auth.email,
+      status: auth.status,
+      roles: auth.roles,
+      permissions: auth.permissions,
+    },
+
+    employee: {
+      id: employee._id.toString(),
+      employeeCode: employee.employeeCode,
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+    },
+  };
+};
+
+export const refreshSession = async (refreshToken) => {
+  // 1. Validate the incoming refresh token.
+
+  if (typeof refreshToken !== "string" || !isValidRefreshToken(refreshToken)) {
+    throw new ApiError(401, "Invalid refresh token.");
+  }
+
+  const refreshTokenHash = hashRefreshToken(refreshToken);
+
+  // 2. Find the active session.
+
+  const session = await Session.findOne({
+    refreshTokenHash,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  })
+    .select("_id userId expiresAt")
+    .lean();
+
+  if (!session) {
+    throw new ApiError(401, "Invalid or expired session.");
+  }
+
+  // 3. Verify the current account.
+
+  const user = await User.findById(session.userId)
+    .select("_id email status roles")
+    .lean();
+
+  if (!user) {
+    throw new ApiError(401, "Invalid authentication credentials.");
+  }
+
+  if (user.status !== ACCOUNT_STATUS.ACTIVE) {
+    throw new ApiError(403, "Your account is not active. Please contact HR.");
+  }
+
+  // 4. Verify current role assignments.
+
+  let roles;
+
+  try {
+    roles = await validateRoleAssignment(user.roles);
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode === 400) {
+      throw new ApiError(500, "Account configuration error.");
+    }
+
+    throw error;
+  }
+
+  const roleNames = roles.map((role) => role.name);
+
+  if (!roleNames.includes(ROLES.EMPLOYEE)) {
+    throw new ApiError(403, "You do not have employee access.");
+  }
+
+  const permissions = resolvePermissions(roles);
+
+  if (!permissions.includes(PERMISSIONS.DASHBOARD_READ_OWN)) {
+    throw new ApiError(403, "You do not have dashboard access.");
+  }
+
+  // 5. Verify the linked employee profile.
+
+  const employeeExists = await Employee.exists({
+    userId: user._id,
+  });
+
+  if (!employeeExists) {
+    throw new ApiError(500, "Employee profile configuration error.");
+  }
+
+  // 6. Generate new authentication credentials.
+
+  const newRefreshToken = generateRefreshToken();
+
+  const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
+
+  const accessToken = generateAccessToken({
+    userId: user._id.toString(),
+    sessionId: session._id.toString(),
+  });
+
+  // 7. Atomically rotate the refresh token.
+
+  const updatedSession = await Session.findOneAndUpdate(
+    {
+      _id: session._id,
+      userId: user._id,
+      refreshTokenHash,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    },
+    {
+      $set: {
+        refreshTokenHash: newRefreshTokenHash,
+        lastUsedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+      runValidators: true,
+    },
+  )
+    .select("_id expiresAt")
+    .lean();
+
+  if (!updatedSession) {
+    throw new ApiError(401, "Invalid or expired session.");
+  }
+
+  // 8. Return the newly generated credentials.
+
+  return {
+    accessToken,
+    refreshToken: newRefreshToken,
+    expiresAt: updatedSession.expiresAt,
   };
 };

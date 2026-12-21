@@ -34,7 +34,6 @@ export default function ReminderTaskList({
                   type="button"
                   onClick={() =>
                     handleToggleReminderTask(
-                      section.key,
                       section.dateIso,
                       task.id,
                     )
@@ -90,7 +89,6 @@ export default function ReminderTaskList({
                   type="button"
                   onClick={() =>
                     handleToggleReminderTask(
-                      section.key,
                       section.dateIso,
                       task.id,
                     )

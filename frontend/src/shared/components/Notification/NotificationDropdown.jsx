@@ -14,8 +14,6 @@ export default function NotificationDropdown({ notifications }) {
     setShowNotifications,
     activeDirectList,
     handleMarkDirectNotificationRead,
-    setReminderGroups,
-    latestReminderGroups,
     setShowTaskPopup,
   } = notifications;
   return (
@@ -126,7 +124,7 @@ export default function NotificationDropdown({ notifications }) {
       <div className="flex items-center justify-between pt-2 border-t border-border">
         <button
           type="button"
-          disabled={!isMenuPathAvailable("/employee/attendance")}
+          disabled={!isMenuPathAvailable("/employee/attendance", user)}
           onClick={() => {
             setShowNotifications(false);
             navigate("/employee/attendance");
@@ -141,7 +139,6 @@ export default function NotificationDropdown({ notifications }) {
           <button
             type="button"
             onClick={() => {
-              setReminderGroups(latestReminderGroups);
               setShowNotifications(false);
               setShowTaskPopup(true);
             }}

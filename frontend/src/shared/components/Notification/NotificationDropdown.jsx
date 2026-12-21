@@ -1,9 +1,12 @@
+import { useAuth } from "@/core/auth/useAuth";
+import { hasPermission, PERMISSIONS } from "@/core/authorization/permissions";
 import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { X, ArrowUpRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ReminderTaskList from "@/shared/components/Notification/ReminderTaskList";
 export default function NotificationDropdown({ notifications }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
     pendingReminderTasks,
     unreadDirectNotifications,
@@ -107,7 +110,7 @@ export default function NotificationDropdown({ notifications }) {
           </div>
           <button
             type="button"
-            disabled={!isMenuPathAvailable("/employee/announcements")}
+            disabled={!hasPermission(user, PERMISSIONS.DASHBOARD_READ_OWN)}
             onClick={() => {
               setShowNotifications(false);
               navigate("/employee/announcements");

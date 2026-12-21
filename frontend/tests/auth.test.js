@@ -28,7 +28,7 @@ const { default: api, connectAuth } = await vite.ssrLoadModule(
   "@/core/services/apiClient.js",
 );
 
-function dashboard(user, isLoading = false) {
+function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   const value = { user, isAuthenticated: Boolean(user), isLoading };
   return renderToStaticMarkup(
     h(
@@ -36,12 +36,25 @@ function dashboard(user, isLoading = false) {
       { value },
       h(
         MemoryRouter,
-        { initialEntries: ["/employee/dashboard"] },
+        { initialEntries: [path] },
         h(Routes, null, h(Route, { element: h(ProtectedRoute) }, appRoutes)),
       ),
     ),
   );
 }
+
+test("announcements require dashboard access and link back to the dashboard", () => {
+  const path = "/employee/announcements";
+  const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  assert.match(dashboard(user), /href="\/employee\/announcements"/);
+  const html = dashboard(user, false, path);
+  assert.match(html, /Search announcements/);
+  assert.match(html, /Back to Dashboard/);
+  assert.doesNotMatch(dashboard(null, false, path), /Search announcements/);
+  const denied = dashboard({ permissions: [] }, false, path);
+  assert.match(denied, /Access denied/);
+  assert.doesNotMatch(denied, /href="\/employee\/announcements"/);
+});
 
 test("frontend permission names match the backend", () => {
   assert.deepEqual(PERMISSIONS, backend);

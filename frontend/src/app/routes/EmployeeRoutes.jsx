@@ -3,7 +3,7 @@ import { Route, Navigate } from "react-router-dom";
 import PermissionRoute from "@/core/authorization/PermissionRoute";
 import { PERMISSIONS } from "@/core/authorization/permissions";
 
-import { Dashboard } from "@/employee/employeePages.index";
+import { Announcements, Dashboard } from "@/employee/employeePages.index";
 // import Profile from "@/employee/pages/Profile";
 // import Attendance from "@/employee/pages/Attendance";
 // import Leaves from "@/employee/pages/Leaves";
@@ -18,6 +18,15 @@ const EmployeeRoutes = (
       element={
         <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
           <Dashboard />
+        </PermissionRoute>
+      }
+    />
+
+    <Route
+      path="announcements"
+      element={
+        <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
+          <Announcements />
         </PermissionRoute>
       }
     />

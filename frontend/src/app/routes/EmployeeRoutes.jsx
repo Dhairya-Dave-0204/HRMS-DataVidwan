@@ -8,6 +8,7 @@ import {
   Attendance,
   Dashboard,
   DailyWorkReport,
+  Holidays,
 } from "@/employee/employeePages.index";
 // import Profile from "@/employee/pages/Profile";
 // import Leaves from "@/employee/pages/Leaves";
@@ -48,6 +49,15 @@ const EmployeeRoutes = (
       element={
         <PermissionRoute requiredPermission={PERMISSIONS.WORK_REPORT_READ_OWN}>
           <DailyWorkReport />
+        </PermissionRoute>
+      }
+    />
+
+    <Route
+      path="holidays"
+      element={
+        <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
+          <Holidays />
         </PermissionRoute>
       }
     />

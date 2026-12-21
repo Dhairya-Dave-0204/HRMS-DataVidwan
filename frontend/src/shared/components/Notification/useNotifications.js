@@ -1,5 +1,6 @@
 import { useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { subscribeToReadChanges } from "@/employee/announcements/utils/announcements";
 import { getOffsetIsoDate } from "@/utils/date.utils";
 
 import {
@@ -39,7 +40,11 @@ export default function useNotifications() {
   });
   const [showNotifications, setShowNotifications] = useState(false);
 
-  const unreadAnnouncements = readUnreadAnnouncementCount();
+  const unreadAnnouncements = useSyncExternalStore(
+    subscribeToReadChanges,
+    readUnreadAnnouncementCount,
+    readUnreadAnnouncementCount,
+  );
 
   // Keep notification bar lists synchronized with latest localStorage updates
   const latestReminderGroups = showNotifications

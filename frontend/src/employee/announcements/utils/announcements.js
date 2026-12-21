@@ -17,9 +17,15 @@ export function readStoredReadIds() {
 export function saveReadIds(ids) {
   try {
     localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(ids));
+    window.dispatchEvent(new Event("announcements:read-change"));
   } catch {
     toast.error("Read status could not be saved on this device.");
   }
+}
+
+export function subscribeToReadChanges(notify) {
+  window.addEventListener("announcements:read-change", notify);
+  return () => window.removeEventListener("announcements:read-change", notify);
 }
 
 export function downloadAnnouncement(announcement) {

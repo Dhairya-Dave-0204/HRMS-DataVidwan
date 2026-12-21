@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Megaphone,
   Users,
   CalendarCheck,
   CalendarDays,
@@ -14,6 +15,13 @@ export const MENU_ITEMS = [
     name: "Dashboard",
     path: "/employee/dashboard",
     icon: LayoutDashboard,
+    available: true,
+    permission: PERMISSIONS.DASHBOARD_READ_OWN,
+  },
+  {
+    name: "Announcements",
+    path: "/employee/announcements",
+    icon: Megaphone,
     available: true,
     permission: PERMISSIONS.DASHBOARD_READ_OWN,
   },

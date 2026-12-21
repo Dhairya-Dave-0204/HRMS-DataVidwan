@@ -1,17 +1,13 @@
+import { ANNOUNCEMENTS } from "@/employee/announcements/data/announcements";
+import { readStoredReadIds } from "@/employee/announcements/utils/announcements";
+
 export const CALENDAR_TASKS_KEY = "hrms_demo_calendar_tasks";
 export const TASK_POPUP_SHOWN_KEY = "hrms_today_task_popup_shown";
 export const EMPLOYEE_NOTIFICATIONS_KEY = "hrms_demo_employee_notifications";
+
 export function readUnreadAnnouncementCount() {
-  const allIds = ["ann-001", "ann-002", "ann-003", "ann-004", "ann-005"];
-  const defaultRead = ["ann-003", "ann-004", "ann-005"];
-  try {
-    const raw = localStorage.getItem("hrms_demo_read_announcements");
-    const readIds = raw ? JSON.parse(raw) : defaultRead;
-    if (!Array.isArray(readIds)) return 2;
-    return allIds.filter((id) => !readIds.includes(id)).length;
-  } catch {
-    return 2;
-  }
+  const readIds = readStoredReadIds();
+  return ANNOUNCEMENTS.filter(({ id }) => !readIds.includes(id)).length;
 }
 
 export function readReminderTaskGroups(yesterdayIso, todayIso, tomorrowIso) {

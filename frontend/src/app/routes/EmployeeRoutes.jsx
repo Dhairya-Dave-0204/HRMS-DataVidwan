@@ -3,10 +3,14 @@ import { Route, Navigate } from "react-router-dom";
 import PermissionRoute from "@/core/authorization/PermissionRoute";
 import { PERMISSIONS } from "@/core/authorization/permissions";
 
-import { Announcements, Attendance, Dashboard } from "@/employee/employeePages.index";
+import {
+  Announcements,
+  Attendance,
+  Dashboard,
+  DailyWorkReport,
+} from "@/employee/employeePages.index";
 // import Profile from "@/employee/pages/Profile";
 // import Leaves from "@/employee/pages/Leaves";
-// import DailyWorkReport from "@/employee/pages/DailyWorkReport";
 
 const EmployeeRoutes = (
   <>
@@ -39,9 +43,17 @@ const EmployeeRoutes = (
       }
     />
 
+    <Route
+      path="daily-work-report"
+      element={
+        <PermissionRoute requiredPermission={PERMISSIONS.WORK_REPORT_READ_OWN}>
+          <DailyWorkReport />
+        </PermissionRoute>
+      }
+    />
+
     {/* <Route path="profile" element={<Profile />} />
-    <Route path="leaves" element={<Leaves />} />
-    <Route path="daily-work-report" element={<DailyWorkReport />} /> */}
+    <Route path="leaves" element={<Leaves />} /> */}
   </>
 );
 

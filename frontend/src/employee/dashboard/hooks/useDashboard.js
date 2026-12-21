@@ -1,10 +1,11 @@
+import { useAuth } from "@/core/auth/useAuth";
+import { readReports, summarizeReports } from "@/employee/daily-work-report/utils/reports";
 import { useState } from "react";
 import { DASHBOARD_SECTIONS } from "@/employee/dashboard/config/dashboard.config";
 
 import {
   getTodayIsoDate,
   readWorkLog,
-  readDailyReportSummary,
 } from "@/employee/dashboard/utils/dashboard.utils";
 
 import { readUnreadAnnouncementCount } from "@/shared/components/Notification/notification.utils";
@@ -15,7 +16,9 @@ export default function useDashboard() {
 
   const workLog = readWorkLog(todayIso);
   const unreadAnnouncements = readUnreadAnnouncementCount();
-  const dailyReportSummary = readDailyReportSummary(todayIso);
+  const { user } = useAuth();
+  const [reports] = useState(() => readReports(user.id));
+  const dailyReportSummary = summarizeReports(reports, todayIso);
 
   const activeSection =
     DASHBOARD_SECTIONS.find((section) => section.id === selectedSectionId) ||

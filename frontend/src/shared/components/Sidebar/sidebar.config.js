@@ -47,6 +47,7 @@ export const MENU_ITEMS = [
     name: "Daily Work",
     path: "/employee/daily-work-report",
     icon: ClipboardCheck,
+    available: true,
     permission: PERMISSIONS.WORK_REPORT_READ_OWN,
   },
   {

@@ -24,24 +24,3 @@ export function readWorkLog(todayIso) {
     return empty;
   }
 }
-
-export function readDailyReportSummary(todayIso) {
-  try {
-    const raw = localStorage.getItem("hrms_demo_daily_reports");
-    if (!raw) {
-      return { total: 2, latestTime: "06:05 PM", submittedToday: false };
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return { total: 0, latestTime: "—", submittedToday: false };
-    }
-    const todayReport = parsed.find((r) => r.date === todayIso);
-    return {
-      total: parsed.length,
-      latestTime: todayReport?.submittedAt || parsed[0]?.submittedAt || "—",
-      submittedToday: Boolean(todayReport),
-    };
-  } catch {
-    return { total: 2, latestTime: "06:05 PM", submittedToday: false };
-  }
-}

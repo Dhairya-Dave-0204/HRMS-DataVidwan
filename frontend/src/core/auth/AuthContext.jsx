@@ -9,6 +9,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [startup, setStartup] = useState("loading");
+  const [logoutStatus, setLogoutStatus] = useState("idle");
   const sessionRef = useRef(null);
   const pending = useRef(null);
 
@@ -92,6 +93,40 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function logout() {
+    if (logoutStatus === "pending") return;
+    setLogoutStatus("pending");
+    sessionRef.current = null;
+    setSession(null);
+
+    // Let an in-flight rotation finish so logout revokes the latest cookie.
+    if (pending.current) await pending.current.catch(() => undefined);
+    try {
+      await authService.logout();
+      setLogoutStatus("idle");
+    } catch {
+      setLogoutStatus("failed");
+    }
+  }
+
+  if (logoutStatus !== "idle") {
+    const pendingLogout = logoutStatus === "pending";
+    return (
+      <main className="grid min-h-screen place-content-center gap-4 bg-background">
+        <p role="status">
+          {pendingLogout
+            ? "Logging out..."
+            : "Logout could not be confirmed. Your session may still be active."}
+        </p>
+        {!pendingLogout && (
+          <button type="button" className="text-primary" onClick={logout}>
+            Retry logout
+          </button>
+        )}
+      </main>
+    );
+  }
+
   if (startup === "loading") return <PageLoadingFallback />;
   if (startup === "failed") {
     return (
@@ -113,6 +148,7 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(session),
     isLoading,
     login,
+    logout,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

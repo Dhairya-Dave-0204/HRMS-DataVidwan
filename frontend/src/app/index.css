@@ -3,6 +3,8 @@
 /* ============== Root Variables =============== */
 
 :root {
+  color-scheme: only light;
+
   /* Fonts */
   --app-font-sans: "Roboto", sans-serif;
 

@@ -1,4 +1,4 @@
-import "./App.css";
+import "@/app/App.css";
 
 import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";

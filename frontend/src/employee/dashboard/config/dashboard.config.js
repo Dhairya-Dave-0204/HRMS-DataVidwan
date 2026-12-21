@@ -1,3 +1,4 @@
+import { LEAVE_BALANCE_ROWS, totals } from "@/employee/leaves/data/leaves";
 import { upcomingHolidays } from "@/employee/holidays/data/holidays";
 import {
   CalendarCheck,
@@ -27,18 +28,18 @@ const DASHBOARD_SECTIONS = [
   {
     id: "leave-balance",
     title: "Leave Balance",
-    metric: "14 Days Left",
+    metric: totals.left + " Days Left",
     subtitle: "Casual, Sick & Earned leaves",
     badge: "Available",
     icon: CalendarDays,
     route: "/employee/leaves",
     routeLabel: "Manage Leaves",
     detailsTitle: "Available Leave Breakdown",
-    items: [
-      { label: "Casual Leave (CL)", value: "5 Days", status: "Available" },
-      { label: "Sick Leave (SL)", value: "4 Days", status: "Available" },
-      { label: "Earned Leave (EL)", value: "5 Days", status: "Carry Forward" },
-    ],
+    items: LEAVE_BALANCE_ROWS.map((row) => ({
+      label: row.type,
+      value: row.left + " Days",
+      status: row.left ? "Available" : "Used",
+    })),
   },
   {
     id: "daily-report",

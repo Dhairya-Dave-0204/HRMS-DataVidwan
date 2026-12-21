@@ -49,6 +49,7 @@ export const MENU_ITEMS = [
     name: "Leaves",
     path: "/employee/leaves",
     icon: CalendarDays,
+    available: true,
     permission: PERMISSIONS.LEAVE_READ_OWN,
   },
   {

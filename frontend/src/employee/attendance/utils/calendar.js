@@ -1,25 +1,10 @@
 import { HOLIDAYS_MAP } from "@/employee/holidays/data/holidays";
-import {
-  LATE_DATES,
-  SAMPLE_LEAVES,
-} from "@/employee/attendance/data/attendance";
-
-const LEAVE_REQUESTS_KEY = "hrms_demo_leave_requests";
+import { LATE_DATES } from "@/employee/attendance/data/attendance";
 
 export function toIsoDate(year, monthIndex, day) {
   const m = String(monthIndex + 1).padStart(2, "0");
   const d = String(day).padStart(2, "0");
   return `${year}-${m}-${d}`;
-}
-
-export function readLeaves() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(LEAVE_REQUESTS_KEY));
-    if (Array.isArray(saved)) return [...SAMPLE_LEAVES, ...saved];
-  } catch {
-    // Use the sample records when storage is unavailable.
-  }
-  return SAMPLE_LEAVES;
 }
 
 export function buildMonth(date, today, workLog, leaves) {

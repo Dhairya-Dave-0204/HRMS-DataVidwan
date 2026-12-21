@@ -10,11 +10,8 @@ import { getOffsetIsoDate } from "@/utils/date.utils";
 import { readWorkLog } from "@/employee/dashboard/utils/dashboard.utils";
 import { useCalendarTasks } from "@/employee/attendance/hooks/useCalendarTasks";
 
-import {
-  buildMonth,
-  monthStats,
-  readLeaves,
-} from "@/employee/attendance/utils/calendar";
+import { readLeaveRequests } from "@/employee/leaves/utils/leaveRequests";
+import { buildMonth, monthStats } from "@/employee/attendance/utils/calendar";
 
 import {
   AttendanceCalendar,
@@ -30,7 +27,7 @@ export default function Attendance() {
   const today = getOffsetIsoDate();
   const [selected, setSelected] = useState(today);
   const [workLog, setWorkLog] = useState(() => readWorkLog(today));
-  const [leaves] = useState(readLeaves);
+  const [leaves] = useState(() => readLeaveRequests(user.id));
   const { tasksByDate, updateTasks } = useCalendarTasks(today);
   const date = new Date(selected + "T00:00:00");
   const days = buildMonth(date, today, workLog, leaves);

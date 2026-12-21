@@ -43,6 +43,36 @@ function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   );
 }
 
+test("leave history and request creation use separate permissions", () => {
+  const path = "/employee/leaves";
+  const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  assert.doesNotMatch(dashboard(null, false, path), /Leave Requests History/);
+  assert.match(dashboard(user, false, path), /Access denied/);
+  assert.doesNotMatch(dashboard(user), /href="\/employee\/leaves"/);
+  user.permissions.push(PERMISSIONS.LEAVE_READ_OWN);
+  const html = dashboard(user, false, path);
+  assert.match(html, /href="\/employee\/leaves"/);
+  assert.match(html, /Leave Requests History/);
+  assert.doesNotMatch(html, /Submit Leave Request/);
+  user.permissions.push(PERMISSIONS.LEAVE_CREATE_OWN);
+  assert.match(dashboard(user, false, path), /Submit Leave Request/);
+});
+
+test("leave dates are inclusive and pending requests do not mark attendance", async () => {
+  const { leaveDays } = await vite.ssrLoadModule("@/employee/leaves/utils/leaveRequests.js");
+  const { buildMonth } = await vite.ssrLoadModule("@/employee/attendance/utils/calendar.js");
+  const date = "2026-12-21";
+  assert.equal(leaveDays(date, date), 1);
+  assert.equal(leaveDays("2026-12-31", "2027-01-02"), 3);
+  assert.ok(leaveDays("2026-12-22", date) < 1);
+  const request = { fromDate: date, toDate: date, status: "Pending" };
+  const status = () => buildMonth(new Date(2026, 11, 1), date, {}, [request])
+    .find((cell) => cell?.iso === date).status;
+  assert.equal(status(), "Pending");
+  request.status = "Approved";
+  assert.equal(status(), "Leave");
+});
+
 test("holiday navigation and annual calendar require dashboard access", () => {
   const path = "/employee/holidays";
   const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };

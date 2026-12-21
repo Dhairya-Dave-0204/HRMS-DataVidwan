@@ -1,0 +1,52 @@
+import { CalendarCheck, CalendarOff, PartyPopper, Clock } from "lucide-react";
+
+export default function AttendanceSummary({ stats }) {
+  const cards = [
+    [
+      "Present Days",
+      stats.present,
+      CalendarCheck,
+      "bg-success/15 text-success",
+    ],
+    ["Leave Days", stats.leaves, CalendarOff, "bg-error/15 text-error"],
+    [
+      "Holidays in Month",
+      stats.holidays,
+      PartyPopper,
+      "bg-accent-background text-secondary",
+    ],
+    ["Attendance Rate", stats.rate + "%", Clock, "bg-primary/10 text-primary"],
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {cards.map(([title, value, Icon, color]) => (
+        <div
+          key={title}
+          className="flex items-center justify-between p-5 border shadow-sm rounded-2xl bg-card border-border"
+        >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+              {title}
+            </p>
+            <p
+              className={
+                "mt-1 text-2xl font-bold " +
+                (Icon === Clock ? "text-secondary" : "text-text-primary")
+              }
+            >
+              {value}
+            </p>
+          </div>
+          <div
+            className={
+              "flex items-center justify-center w-11 h-11 rounded-xl " + color
+            }
+          >
+            <Icon size={21} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

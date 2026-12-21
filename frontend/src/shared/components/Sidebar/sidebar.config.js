@@ -8,8 +8,8 @@ import {
   UserCircle,
 } from "lucide-react";
 
-import { PERMISSIONS } from "@/core/authorization/permissions"
- 
+import { hasPermission, PERMISSIONS } from "@/core/authorization/permissions";
+
 export const MENU_ITEMS = [
   {
     name: "Dashboard",
@@ -34,6 +34,7 @@ export const MENU_ITEMS = [
     name: "Attendance",
     path: "/employee/attendance",
     icon: CalendarCheck,
+    available: true,
     permission: PERMISSIONS.ATTENDANCE_READ_OWN,
   },
   {
@@ -56,6 +57,7 @@ export const MENU_ITEMS = [
   },
 ];
 
-export function isMenuPathAvailable(path) {
-  return MENU_ITEMS.some((item) => item.path === path && item.available);
+export function isMenuPathAvailable(path, user) {
+  const item = MENU_ITEMS.find((entry) => entry.path === path);
+  return item?.available && hasPermission(user, item.permission);
 }

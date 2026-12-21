@@ -43,6 +43,21 @@ function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   );
 }
 
+test("attendance navigation and clock controls respect separate permissions", () => {
+  const path = "/employee/attendance";
+  const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  assert.doesNotMatch(dashboard(null, false, path), /Monthly Calendar/);
+  assert.match(dashboard(user, false, path), /Access denied/);
+  assert.doesNotMatch(dashboard(user), /href="\/employee\/attendance"/);
+  user.permissions.push(PERMISSIONS.ATTENDANCE_READ_OWN);
+  const html = dashboard(user, false, path);
+  assert.match(html, /Monthly Calendar/);
+  assert.match(html, /href="\/employee\/attendance"/);
+  assert.doesNotMatch(html, /lucide-log-in/);
+  user.permissions.push(PERMISSIONS.ATTENDANCE_CREATE_OWN);
+  assert.match(dashboard(user, false, path), /lucide-log-in/);
+});
+
 test("announcements require dashboard access and link back to the dashboard", () => {
   const path = "/employee/announcements";
   const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };

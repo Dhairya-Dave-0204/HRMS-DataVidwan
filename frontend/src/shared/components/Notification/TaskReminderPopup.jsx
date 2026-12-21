@@ -1,3 +1,4 @@
+import { useAuth } from "@/core/auth/useAuth";
 import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { createPortal } from "react-dom";
 import { ListTodo, X, ArrowUpRight } from "lucide-react";
@@ -5,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import ReminderTaskList from "@/shared/components/Notification/ReminderTaskList";
 
 export default function TaskReminderPopup({ notifications }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const {
@@ -67,7 +69,7 @@ export default function TaskReminderPopup({ notifications }) {
           </button>
           <button
             type="button"
-            disabled={!isMenuPathAvailable("/employee/attendance")}
+            disabled={!isMenuPathAvailable("/employee/attendance", user)}
             onClick={() => {
               dismissTaskPopup();
               navigate("/employee/attendance");

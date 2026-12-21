@@ -1,3 +1,4 @@
+import { useAuth } from "@/core/auth/useAuth";
 import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { useNavigate } from "react-router-dom";
 import { ArrowUpRight, Clock, CheckCircle2 } from "lucide-react";
@@ -7,8 +8,9 @@ export default function DashboardDetails({
   sectionItems,
   unreadAnnouncements,
 }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
-  
+
   return (
     <section className="p-6 border shadow-sm rounded-2xl bg-card border-border">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-border">
@@ -31,7 +33,7 @@ export default function DashboardDetails({
         {activeSection.route && (
           <button
             type="button"
-            disabled={!isMenuPathAvailable(activeSection.route)}
+            disabled={!isMenuPathAvailable(activeSection.route, user)}
             onClick={() => navigate(activeSection.route)}
             className="disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 rounded-lg shadow-sm cursor-pointer bg-secondary hover:bg-secondary-hover hover:shadow-md active:scale-95"
           >

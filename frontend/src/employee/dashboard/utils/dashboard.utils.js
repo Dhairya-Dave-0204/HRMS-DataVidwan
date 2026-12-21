@@ -1,4 +1,4 @@
-const WORK_LOG_STORAGE_KEY = "hrms_demo_work_log";
+export const WORK_LOG_STORAGE_KEY = "hrms_demo_work_log";
 
 export function getTodayIsoDate() {
   const now = new Date();

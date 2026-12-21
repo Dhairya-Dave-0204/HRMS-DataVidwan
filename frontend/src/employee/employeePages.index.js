@@ -1,2 +1,3 @@
 export { default as Dashboard } from "@/employee/dashboard/Dashboard"
 export { default as Announcements } from "@/employee/announcements/Announcements"
+export { default as Attendance } from "@/employee/attendance/Attendance";

@@ -1,10 +1,12 @@
+import { useAuth } from "@/core/auth/useAuth";
 import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { useNavigate } from "react-router-dom";
 import { CalendarCheck, ArrowUpRight } from "lucide-react";
 
 export default function DashboardOverview() {
+  const { user } = useAuth();
   const navigate = useNavigate();
-  
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -20,7 +22,7 @@ export default function DashboardOverview() {
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={!isMenuPathAvailable("/employee/attendance")}
+          disabled={!isMenuPathAvailable("/employee/attendance", user)}
           onClick={() => navigate("/employee/attendance")}
           className="disabled:cursor-not-allowed disabled:opacity-60 group inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl bg-primary shadow-sm transition-all duration-300 ease-out cursor-pointer hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg active:scale-95"
         >

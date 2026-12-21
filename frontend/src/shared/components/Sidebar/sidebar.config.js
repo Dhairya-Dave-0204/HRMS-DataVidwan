@@ -4,6 +4,7 @@ import {
   Users,
   CalendarCheck,
   CalendarDays,
+  PartyPopper,
   ClipboardCheck,
   UserCircle,
 } from "lucide-react";
@@ -36,6 +37,13 @@ export const MENU_ITEMS = [
     icon: CalendarCheck,
     available: true,
     permission: PERMISSIONS.ATTENDANCE_READ_OWN,
+  },
+  {
+    name: "Holidays",
+    path: "/employee/holidays",
+    icon: PartyPopper,
+    available: true,
+    permission: PERMISSIONS.DASHBOARD_READ_OWN,
   },
   {
     name: "Leaves",

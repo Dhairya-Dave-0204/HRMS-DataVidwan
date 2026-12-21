@@ -1,5 +1,5 @@
+import { HOLIDAYS_MAP } from "@/employee/holidays/data/holidays";
 import {
-  HOLIDAYS_MAP,
   LATE_DATES,
   SAMPLE_LEAVES,
 } from "@/employee/attendance/data/attendance";

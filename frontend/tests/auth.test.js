@@ -43,6 +43,19 @@ function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   );
 }
 
+test("holiday navigation and annual calendar require dashboard access", () => {
+  const path = "/employee/holidays";
+  const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };
+  assert.doesNotMatch(dashboard(null, false, path), /Annual Holiday Calendar/);
+  assert.match(dashboard({ permissions: [] }, false, path), /Access denied/);
+  assert.match(dashboard(user), /href="\/employee\/holidays"/);
+  assert.match(dashboard(user, false, "/employee/attendance"), /All 2026/);
+  const html = dashboard(user, false, path);
+  assert.match(html, /2026 Annual Holiday Calendar/);
+  assert.equal(html.match(/<tbody.*?<\/tbody>/s)[0].match(/<tr /g).length, 16);
+  assert.doesNotMatch(html, /Jan 01, 2027/);
+});
+
 test("daily work report navigation, history and submission require the correct permissions", () => {
   const path = "/employee/daily-work-report";
   const user = {

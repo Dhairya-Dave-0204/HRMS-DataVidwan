@@ -1,7 +1,7 @@
 import { useAuth } from "@/core/auth/useAuth";
 import { readReports, summarizeReports } from "@/employee/daily-work-report/utils/reports";
 import { useState } from "react";
-import { DASHBOARD_SECTIONS } from "@/employee/dashboard/config/dashboard.config";
+import { getDashboardSections } from "@/employee/dashboard/config/dashboard.config";
 
 import {
   getTodayIsoDate,
@@ -20,9 +20,10 @@ export default function useDashboard() {
   const [reports] = useState(() => readReports(user.id));
   const dailyReportSummary = summarizeReports(reports, todayIso);
 
+  const sections = getDashboardSections(todayIso);
   const activeSection =
-    DASHBOARD_SECTIONS.find((section) => section.id === selectedSectionId) ||
-    DASHBOARD_SECTIONS[0];
+    sections.find((section) => section.id === selectedSectionId) ||
+    sections[0];
 
   const sectionItems =
     activeSection.id === "attendance"
@@ -63,6 +64,7 @@ export default function useDashboard() {
           ]
         : activeSection.items;
   return {
+    sections,
     activeSection,
     sectionItems,
     setSelectedSectionId,

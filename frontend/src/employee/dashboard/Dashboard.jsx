@@ -7,6 +7,7 @@ import useDashboard from "@/employee/dashboard/hooks/useDashboard";
 
 export default function Dashboard() {
   const {
+    sections,
     activeSection,
     sectionItems,
     setSelectedSectionId,
@@ -18,6 +19,7 @@ export default function Dashboard() {
       <DashboardOverview />
       <DashboardCards
         {...{
+          sections,
           activeSection,
           setSelectedSectionId,
           unreadAnnouncements,

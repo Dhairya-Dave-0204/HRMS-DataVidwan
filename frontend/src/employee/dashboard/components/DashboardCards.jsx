@@ -1,7 +1,7 @@
-import { DASHBOARD_SECTIONS } from "@/employee/dashboard/config/dashboard.config";
 import DashboardCard from "@/employee/dashboard/components/DashboardCard";
 
 export default function DashboardCards({
+  sections,
   activeSection,
   setSelectedSectionId,
   dailyReportSummary,
@@ -9,7 +9,7 @@ export default function DashboardCards({
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      {DASHBOARD_SECTIONS.map((section) => (
+      {sections.map((section) => (
         <DashboardCard
           key={section.id}
           section={section}

@@ -1,3 +1,4 @@
+import { upcomingHolidays } from "@/employee/holidays/data/holidays";
 import {
   CalendarCheck,
   CalendarDays,
@@ -6,7 +7,7 @@ import {
   PartyPopper,
 } from "lucide-react";
 
-export const DASHBOARD_SECTIONS = [
+const DASHBOARD_SECTIONS = [
   {
     id: "attendance",
     title: "Attendance Overview",
@@ -83,24 +84,28 @@ export const DASHBOARD_SECTIONS = [
       },
     ],
   },
-  {
-    id: "upcoming-holidays",
-    title: "Upcoming Holidays",
-    metric: "Dec 25",
-    subtitle: "Christmas Day — in 8 days",
-    badge: "Upcoming",
-    icon: PartyPopper,
-    route: "/employee/holidays",
-    routeLabel: "All Year Holidays",
-    detailsTitle: "Upcoming Holiday Calendar",
-    items: [
-      { label: "Christmas Day", value: "Dec 25, 2026", status: "Friday" },
-      {
-        label: "Year-End Company Off",
-        value: "Dec 31, 2026",
-        status: "Thursday",
-      },
-      { label: "New Year's Day", value: "Jan 01, 2027", status: "Friday" },
-    ],
-  },
 ];
+
+export function getDashboardSections(today) {
+  const upcoming = upcomingHolidays(today, 3);
+  const next = upcoming[0];
+  return [
+    ...DASHBOARD_SECTIONS,
+    {
+      id: "upcoming-holidays",
+      title: "Upcoming Holidays",
+      metric: next ? next.date.split(",")[0] : "None scheduled",
+      subtitle: next?.name ?? "No upcoming holidays",
+      badge: "Upcoming",
+      icon: PartyPopper,
+      route: "/employee/holidays",
+      routeLabel: "All Year Holidays",
+      detailsTitle: "Upcoming Holiday Calendar",
+      items: upcoming.map(({ name, date, day }) => ({
+        label: name,
+        value: date,
+        status: day,
+      })),
+    },
+  ];
+}

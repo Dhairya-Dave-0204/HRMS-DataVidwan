@@ -2,10 +2,20 @@ import { NavLink } from "react-router-dom";
 import { LogOut, X } from "lucide-react";
 import { useAuth } from "@/core/auth/useAuth";
 import { hasPermission } from "@/core/authorization/permissions";
+import { TASK_POPUP_SHOWN_KEY } from "@/shared/components/Notification/notification.utils";
 import { MENU_ITEMS } from "@/shared/components/Sidebar/sidebar.config";
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+
+  function handleLogout() {
+    try {
+      sessionStorage.removeItem(TASK_POPUP_SHOWN_KEY);
+    } catch {
+      // Restricted storage must not prevent logout.
+    }
+    logout();
+  }
 
   return (
     <>
@@ -93,9 +103,8 @@ export default function Sidebar({ isOpen, onClose }) {
         <div className="p-4 border-t border-border">
           <button
             type="button"
-            disabled
-            title="Logout integration pending"
-            className="flex items-center justify-center w-full gap-2.5 px-4 py-3 text-sm font-semibold text-white transition-all duration-200 rounded-xl shadow-sm cursor-not-allowed bg-error opacity-60"
+            onClick={handleLogout}
+            className="flex items-center justify-center w-full gap-2.5 px-4 py-3 text-sm font-semibold text-white transition-all duration-200 rounded-xl shadow-sm cursor-pointer bg-error hover:bg-red-700 hover:shadow-md active:scale-95"
           >
             <LogOut size={18} />
             <span>Logout</span>

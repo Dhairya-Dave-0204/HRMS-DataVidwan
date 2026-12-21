@@ -146,7 +146,7 @@ test("a repeated expiration stops after one retry", async (t) => {
   assert.equal(state.cleared, true);
 });
 
-test("forbidden requests and login or refresh failures never renew", async (t) => {
+test("forbidden requests and login, refresh or logout failures never renew", async (t) => {
   const state = setupClient(t);
   const service = await vite.ssrLoadModule("@/core/auth/authService.js");
   const original = api.defaults.adapter;
@@ -164,8 +164,9 @@ test("forbidden requests and login or refresh failures never renew", async (t) =
   };
   await assert.rejects(service.login({}));
   await assert.rejects(service.refresh());
+  await assert.rejects(service.logout());
   await assert.rejects(service.getMe());
-  assert.deepEqual(sent, [undefined, undefined, "Bearer initial"]);
+  assert.deepEqual(sent, [undefined, undefined, undefined, "Bearer initial"]);
   assert.equal(state.renewals, 0);
   assert.equal(state.cleared, false);
 });

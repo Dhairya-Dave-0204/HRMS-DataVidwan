@@ -1,5 +1,5 @@
 import { Menu } from "lucide-react";
-import Notifications from "../Notifications/Notifications";
+import Notifications from "@/shared/components/Notification/Notification";
 
 export default function Header({ isSidebarOpen, onMenuClick }) {
   return (

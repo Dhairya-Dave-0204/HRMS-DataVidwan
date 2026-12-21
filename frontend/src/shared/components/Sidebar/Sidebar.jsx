@@ -2,7 +2,7 @@ import { NavLink } from "react-router-dom";
 import { LogOut, X } from "lucide-react";
 import { useAuth } from "@/core/auth/useAuth";
 import { hasPermission } from "@/core/authorization/permissions";
-import { MENU_ITEMS } from "./sidebar.config";
+import { MENU_ITEMS } from "@/shared/components/Sidebar/sidebar.config";
 
 export default function Sidebar({ isOpen, onClose }) {
   const { user } = useAuth();

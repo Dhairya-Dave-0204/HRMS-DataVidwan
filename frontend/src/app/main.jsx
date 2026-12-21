@@ -3,9 +3,9 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 
-import "./index.css";
+import "@/app/index.css";
 import { AuthProvider } from "@/core/auth/AuthContext";
-import App from "./App";
+import App from "@/app/App";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

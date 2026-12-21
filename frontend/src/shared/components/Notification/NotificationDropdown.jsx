@@ -1,6 +1,7 @@
+import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { X, ArrowUpRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import ReminderTaskList from "./ReminderTaskList";
+import ReminderTaskList from "@/shared/components/Notification/ReminderTaskList";
 export default function NotificationDropdown({ notifications }) {
   const navigate = useNavigate();
   const {
@@ -106,11 +107,12 @@ export default function NotificationDropdown({ notifications }) {
           </div>
           <button
             type="button"
+            disabled={!isMenuPathAvailable("/employee/announcements")}
             onClick={() => {
               setShowNotifications(false);
               navigate("/employee/announcements");
             }}
-            className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer text-secondary hover:text-secondary-hover"
+            className="disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer text-secondary hover:text-secondary-hover"
           >
             <span>View</span>
             <ArrowUpRight size={13} />
@@ -121,11 +123,12 @@ export default function NotificationDropdown({ notifications }) {
       <div className="flex items-center justify-between pt-2 border-t border-border">
         <button
           type="button"
+          disabled={!isMenuPathAvailable("/employee/attendance")}
           onClick={() => {
             setShowNotifications(false);
             navigate("/employee/attendance");
           }}
-          className="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer text-secondary hover:text-secondary-hover"
+          className="disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer text-secondary hover:text-secondary-hover"
         >
           <span>Open Calendar</span>
           <ArrowUpRight size={13} />

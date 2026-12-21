@@ -1,8 +1,8 @@
 import { Bell } from "lucide-react";
 
-import useNotifications from "./useNotifications";
-import NotificationDropdown from "./NotificationDropdown";
-import TaskReminderPopup from "./TaskReminderPopup";
+import useNotifications from "@/shared/components/Notification/useNotifications";
+import NotificationDropdown from "@/shared/components/Notification/NotificationDropdown";
+import TaskReminderPopup from "@/shared/components/Notification/TaskReminderPopup";
 
 export default function Notifications() {
   const notifications = useNotifications();

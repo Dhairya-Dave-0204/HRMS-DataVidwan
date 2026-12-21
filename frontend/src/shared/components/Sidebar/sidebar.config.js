@@ -14,7 +14,7 @@ export const MENU_ITEMS = [
     name: "Dashboard",
     path: "/employee/dashboard",
     icon: LayoutDashboard,
-    end: true,
+    available: true,
     permission: PERMISSIONS.DASHBOARD_READ_OWN,
   },
   {
@@ -47,3 +47,7 @@ export const MENU_ITEMS = [
     permission: PERMISSIONS.PROFILE_READ_OWN,
   },
 ];
+
+export function isMenuPathAvailable(path) {
+  return MENU_ITEMS.some((item) => item.path === path && item.available);
+}

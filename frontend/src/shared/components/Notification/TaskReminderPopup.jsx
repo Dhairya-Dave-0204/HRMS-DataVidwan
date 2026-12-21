@@ -1,7 +1,8 @@
+import { isMenuPathAvailable } from "@/shared/components/Sidebar/sidebar.config";
 import { createPortal } from "react-dom";
 import { ListTodo, X, ArrowUpRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import ReminderTaskList from "./ReminderTaskList";
+import ReminderTaskList from "@/shared/components/Notification/ReminderTaskList";
 
 export default function TaskReminderPopup({ notifications }) {
   const navigate = useNavigate();
@@ -66,11 +67,12 @@ export default function TaskReminderPopup({ notifications }) {
           </button>
           <button
             type="button"
+            disabled={!isMenuPathAvailable("/employee/attendance")}
             onClick={() => {
               dismissTaskPopup();
               navigate("/employee/attendance");
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 rounded-xl shadow-sm cursor-pointer bg-secondary hover:bg-secondary-hover hover:shadow-md active:scale-95"
+            className="disabled:cursor-not-allowed disabled:opacity-60 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white transition-all duration-200 rounded-xl shadow-sm cursor-pointer bg-secondary hover:bg-secondary-hover hover:shadow-md active:scale-95"
           >
             <span>Open Calendar</span>
             <ArrowUpRight size={15} />

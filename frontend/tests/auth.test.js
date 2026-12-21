@@ -4,7 +4,6 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { createServer } from "vite";
-import { PERMISSIONS, hasPermission } from "../src/core/authorization/permissions.js";
 import { PERMISSIONS as backend } from "../../backend/src/constants/permissions.js";
 
 const vite = await createServer({
@@ -14,17 +13,30 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
-const { AuthContext } = await vite.ssrLoadModule("/src/core/auth/useAuth.js");
-const { default: ProtectedRoute } = await vite.ssrLoadModule("/src/app/routes/ProtectedRoute.jsx");
-const { default: appRoutes } = await vite.ssrLoadModule("/src/app/routes/AppRoutes.jsx");
+const { PERMISSIONS, hasPermission } = await vite.ssrLoadModule(
+  "@/core/authorization/permissions.js",
+);
+const { AuthContext } = await vite.ssrLoadModule("@/core/auth/useAuth.js");
+const { default: ProtectedRoute } = await vite.ssrLoadModule(
+  "@/app/routes/ProtectedRoute.jsx",
+);
+const { default: appRoutes } = await vite.ssrLoadModule(
+  "@/app/routes/AppRoutes.jsx",
+);
 
-const { default: api, connectAuth } = await vite.ssrLoadModule("/src/core/services/apiClient.js");
+const { default: api, connectAuth } = await vite.ssrLoadModule(
+  "@/core/services/apiClient.js",
+);
 
 function dashboard(user, isLoading = false) {
   const value = { user, isAuthenticated: Boolean(user), isLoading };
   return renderToStaticMarkup(
-    h(AuthContext.Provider, { value },
-      h(MemoryRouter, { initialEntries: ["/employee/dashboard"] },
+    h(
+      AuthContext.Provider,
+      { value },
+      h(
+        MemoryRouter,
+        { initialEntries: ["/employee/dashboard"] },
         h(Routes, null, h(Route, { element: h(ProtectedRoute) }, appRoutes)),
       ),
     ),
@@ -36,28 +48,48 @@ test("frontend permission names match the backend", () => {
 });
 
 test("only exact effective permissions grant access", () => {
-  for (const permissions of [null, undefined, [], "dashboard:read:own", ["dashboard:read:all"]]) {
-    assert.equal(hasPermission({ permissions }, PERMISSIONS.DASHBOARD_READ_OWN), false);
+  for (const permissions of [
+    null,
+    undefined,
+    [],
+    "dashboard:read:own",
+    ["dashboard:read:all"],
+  ]) {
+    assert.equal(
+      hasPermission({ permissions }, PERMISSIONS.DASHBOARD_READ_OWN),
+      false,
+    );
   }
   assert.equal(hasPermission(null, PERMISSIONS.DASHBOARD_READ_OWN), false);
-  assert.equal(hasPermission({ permissions: [PERMISSIONS.LEAVE_READ_OWN] }, PERMISSIONS.LEAVE_CREATE_OWN), false);
+  assert.equal(
+    hasPermission(
+      { permissions: [PERMISSIONS.LEAVE_READ_OWN] },
+      PERMISSIONS.LEAVE_CREATE_OWN,
+    ),
+    false,
+  );
 });
 
 test("guest and loading states never render dashboard content", () => {
-  assert.doesNotMatch(dashboard(null), /Employee Dashboard/);
+  assert.doesNotMatch(dashboard(null), /Employee Overview/);
   assert.match(dashboard(null, true), /Loading workspace/);
 });
 
 test("a role name cannot bypass a missing dashboard permission", () => {
   const html = dashboard({ roles: ["SUPER_ADMIN"], permissions: [] });
   assert.match(html, /Access denied/);
-  assert.doesNotMatch(html, /Employee Dashboard/);
+  assert.doesNotMatch(html, /Employee Overview/);
 });
 
 test("employee and multi-role users can access the same dashboard", () => {
   for (const roles of [["EMPLOYEE"], ["EMPLOYEE", "HR_ADMIN", "SUPER_ADMIN"]]) {
-    const html = dashboard({ roles, permissions: [PERMISSIONS.DASHBOARD_READ_OWN] });
-    assert.match(html, /Employee Dashboard/);
+    const html = dashboard({
+      roles,
+      permissions: [PERMISSIONS.DASHBOARD_READ_OWN],
+    });
+    assert.match(html, /Employee Overview/);
+    assert.match(html, /href="\/employee\/dashboard"/);
+    assert.match(html, /Monthly Attendance Summary/);
   }
 });
 
@@ -66,12 +98,15 @@ function setupClient(t) {
   globalThis.window = { location: { href: "http://localhost:5173/" } };
   const state = { token: "initial", renewals: 0, cleared: false };
   const disconnect = connectAuth({
-    getSession: () => state.cleared ? null : { user: { id: "test" }, accessToken: state.token },
+    getSession: () =>
+      state.cleared ? null : { user: { id: "test" }, accessToken: state.token },
     renew: async () => {
       state.renewals++;
       state.token = "renewed";
     },
-    clear: () => { state.cleared = true; },
+    clear: () => {
+      state.cleared = true;
+    },
   });
   t.after(() => {
     disconnect();
@@ -91,7 +126,8 @@ test("expired bearer request retries once with the new token", async (t) => {
   await api.get("/auth/me", {
     adapter(config) {
       headers.push(config.headers.get("Authorization"));
-      if (headers.length === 1) return rejectRequest(config, 401, "Access token expired.");
+      if (headers.length === 1)
+        return rejectRequest(config, 401, "Access token expired.");
       return Promise.resolve({ config, status: 200, data: {} });
     },
   });
@@ -101,22 +137,30 @@ test("expired bearer request retries once with the new token", async (t) => {
 
 test("a repeated expiration stops after one retry", async (t) => {
   const state = setupClient(t);
-  await assert.rejects(api.get("/auth/me", {
-    adapter: (config) => rejectRequest(config, 401, "Access token expired."),
-  }));
+  await assert.rejects(
+    api.get("/auth/me", {
+      adapter: (config) => rejectRequest(config, 401, "Access token expired."),
+    }),
+  );
   assert.equal(state.renewals, 1);
   assert.equal(state.cleared, true);
 });
 
 test("forbidden requests and login or refresh failures never renew", async (t) => {
   const state = setupClient(t);
-  const service = await vite.ssrLoadModule("/src/core/auth/authService.js");
+  const service = await vite.ssrLoadModule("@/core/auth/authService.js");
   const original = api.defaults.adapter;
-  t.after(() => { api.defaults.adapter = original; });
+  t.after(() => {
+    api.defaults.adapter = original;
+  });
   const sent = [];
   api.defaults.adapter = (config) => {
     sent.push(config.headers.get("Authorization"));
-    return rejectRequest(config, config.skipAuth ? 401 : 403, "Access token expired.");
+    return rejectRequest(
+      config,
+      config.skipAuth ? 401 : 403,
+      "Access token expired.",
+    );
   };
   await assert.rejects(service.login({}));
   await assert.rejects(service.refresh());
@@ -128,17 +172,22 @@ test("forbidden requests and login or refresh failures never renew", async (t) =
 
 test("revoked sessions clear authentication without refreshing", async (t) => {
   const state = setupClient(t);
-  await assert.rejects(api.get("/auth/me", {
-    adapter: (config) => rejectRequest(config, 401, "Invalid or expired session."),
-  }));
+  await assert.rejects(
+    api.get("/auth/me", {
+      adapter: (config) =>
+        rejectRequest(config, 401, "Invalid or expired session."),
+    }),
+  );
   assert.equal(state.cleared, true);
   assert.equal(state.renewals, 0);
 });
 
 test("login and session restoration expose the same employee initials", async (t) => {
-  const service = await vite.ssrLoadModule("/src/core/auth/authService.js");
+  const service = await vite.ssrLoadModule("@/core/auth/authService.js");
   const original = api.defaults.adapter;
-  t.after(() => { api.defaults.adapter = original; });
+  t.after(() => {
+    api.defaults.adapter = original;
+  });
 
   const employee = {
     id: "employee",
@@ -151,9 +200,15 @@ test("login and session restoration expose the same employee initials", async (t
     config,
     status: 200,
     data: {
-      data: config.url === "/auth/login"
-        ? { user: { ...user, employee: { ...employee, profileImage: "unused" } } }
-        : { user, employee },
+      data:
+        config.url === "/auth/login"
+          ? {
+              user: {
+                ...user,
+                employee: { ...employee, profileImage: "unused" },
+              },
+            }
+          : { user, employee },
     },
   });
 

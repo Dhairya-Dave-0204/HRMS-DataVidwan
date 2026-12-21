@@ -9,7 +9,7 @@ import {
   readReminderTaskGroups,
   readDirectNotifications,
   readUnreadAnnouncementCount,
-} from "./notification.utils";
+} from "@/shared/components/Notification/notification.utils";
 
 export default function useNotifications() {
   useLocation();
@@ -25,14 +25,17 @@ export default function useNotifications() {
     readDirectNotifications(),
   );
   const [showTaskPopup, setShowTaskPopup] = useState(() => {
-    const groups = readReminderTaskGroups(yesterdayIso, todayIso, tomorrowIso);
+    if (typeof document === "undefined") return false;
+    const groups = reminderGroups;
     const incompleteCount =
       groups.yesterday.filter((t) => !t.done).length +
       groups.today.filter((t) => !t.done).length +
       groups.tomorrow.filter((t) => !t.done).length;
-    const alreadyShown =
-      sessionStorage.getItem(TASK_POPUP_SHOWN_KEY) === "true";
-    return incompleteCount > 0 && !alreadyShown;
+    try {
+      return incompleteCount > 0 && sessionStorage.getItem(TASK_POPUP_SHOWN_KEY) !== "true";
+    } catch {
+      return false;
+    }
   });
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -47,7 +50,11 @@ export default function useNotifications() {
     : directNotifications;
 
   const dismissTaskPopup = () => {
-    sessionStorage.setItem(TASK_POPUP_SHOWN_KEY, "true");
+    try {
+      sessionStorage.setItem(TASK_POPUP_SHOWN_KEY, "true");
+    } catch {
+      // Dismiss even if browser storage is restricted.
+    }
     setShowTaskPopup(false);
   };
 
@@ -86,7 +93,11 @@ export default function useNotifications() {
       item.id === id ? { ...item, read: true } : item,
     );
     setDirectNotifications(next);
-    localStorage.setItem(EMPLOYEE_NOTIFICATIONS_KEY, JSON.stringify(next));
+    try {
+      localStorage.setItem(EMPLOYEE_NOTIFICATIONS_KEY, JSON.stringify(next));
+    } catch {
+      // Keep the updated list in memory.
+    }
   };
 
   const activeGroups = showNotifications

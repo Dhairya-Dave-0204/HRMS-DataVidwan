@@ -3,7 +3,7 @@ import { Lock, Pencil } from "lucide-react";
 import { profileFields } from "@/employee/profile/profileFields";
 import ProfileForm from "@/employee/profile/components/ProfileForm";
 
-export default function ProfileDetails({ details, onPreview, employeeCode, roles, canEdit }) {
+export default function ProfileDetails({ details, onPreview, employeeCode, designation, canEdit }) {
   const [editing, setEditing] = useState(false);
 
   function preview(next) {
@@ -55,7 +55,7 @@ export default function ProfileDetails({ details, onPreview, employeeCode, roles
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
           ["Employee ID", employeeCode],
-          ["Roles", roles.join(", ")],
+          ["Designation", designation || "Not provided"],
         ].map(([label, value]) => (
           <div key={label}>
             <p className="flex items-center gap-1.5 mb-2 text-sm font-semibold text-text-primary">

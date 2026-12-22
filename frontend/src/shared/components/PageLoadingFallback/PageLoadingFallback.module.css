@@ -1,0 +1,22 @@
+@media (prefers-reduced-motion: no-preference) {
+  .badge {
+    transform-origin: top center;
+    animation: swing 2.4s ease-in-out infinite;
+  }
+
+  .check {
+    stroke-dasharray: 1;
+    animation: draw 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes swing {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes draw {
+  0%, 12% { stroke-dashoffset: 1; }
+  35%, 82% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}

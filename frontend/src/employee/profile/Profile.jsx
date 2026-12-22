@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, KeyRound } from "lucide-react";
 
@@ -16,6 +17,28 @@ export default function Profile() {
   const fullName = [employee.firstName, employee.lastName]
     .filter(Boolean)
     .join(" ");
+
+  return (
+    <ProfileOverview
+      key={user.id}
+      employee={employee}
+      fullName={fullName}
+      email={email}
+      roles={roles}
+      canEdit={canEdit}
+    />
+  );
+}
+
+function ProfileOverview({ employee, fullName, email, roles, canEdit }) {
+  const [details, setDetails] = useState({ name: fullName });
+  const names = details.name.split(/\s+/);
+  const initials = details.name === fullName
+    ? employee.initials
+    : [names[0], names.length > 1 ? names.at(-1) : ""]
+        .map((part) => Array.from(part)[0])
+        .join("")
+        .toUpperCase();
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -39,30 +62,33 @@ export default function Profile() {
 
       <section className="p-6 border shadow-sm rounded-2xl bg-card border-border">
         <ProfileSummary
-          initials={employee.initials}
-          name={fullName}
+          initials={initials}
+          name={details.name}
           email={email}
           roles={roles}
         />
         <ProfileDetails
-          key={user.id}
-          name={fullName}
+          details={details}
+          onPreview={setDetails}
           employeeCode={employee.employeeCode}
           roles={roles}
           canEdit={canEdit}
         />
       </section>
 
-      <section className="p-6 border shadow-sm rounded-2xl bg-card border-border">
-        <div className="flex items-center gap-2 mb-1">
-          <KeyRound size={18} className="text-secondary" />
-          <h3 className="text-lg font-bold text-text-primary">
-            Change Password
-          </h3>
-        </div>
-        <p className="text-sm text-text-secondary">
+      <section className="flex flex-wrap items-center justify-between gap-4 p-6 border shadow-sm rounded-2xl bg-card border-border">
+        <p id="password-status" className="text-sm text-text-secondary">
           Password changes are currently unavailable.
         </p>
+        <button
+          type="button"
+          disabled
+          aria-describedby="password-status"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-xl bg-primary disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <KeyRound size={16} />
+          Change Password
+        </button>
       </section>
     </div>
   );

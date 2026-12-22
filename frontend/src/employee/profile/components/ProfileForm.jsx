@@ -1,26 +1,26 @@
 import { useId, useState } from "react";
-import { Calendar, Check, Phone, User } from "lucide-react";
+import { Check } from "lucide-react";
+import { profileFields } from "@/employee/profile/profileFields";
 
 export default function ProfileForm({ details, onPreview, onCancel }) {
-  const nameId = useId();
-  const dobId = useId();
-  const mobileId = useId();
+  const id = useId();
   const [profileError, setProfileError] = useState("");
 
   function handleSubmit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const name = data.get("name").trim();
-    const mobile = data.get("mobile").trim();
-    if (name.length < 2) {
-      setProfileError("Profile name must be at least 2 characters.");
+    const next = Object.fromEntries(
+      profileFields.map(({ key }) => [key, data.get(key).trim()]),
+    );
+    if (next.name.length < 2) {
+      setProfileError("Full name must be at least 2 characters.");
       return;
     }
-    if (!/^\d{10,15}$/.test(mobile.replace(/\D/g, ""))) {
-      setProfileError("Please enter a valid mobile number (10-15 digits).");
+    if (!/^\d{10,15}$/.test(next.mobile.replace(/\D/g, ""))) {
+      setProfileError("Please enter a valid phone number (10-15 digits).");
       return;
     }
-    onPreview({ name, dob: data.get("dob"), mobile });
+    onPreview(next);
   }
 
   return (
@@ -37,62 +37,30 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
           Preview only. Changes reset when you leave this page.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label
-            htmlFor={nameId}
-            className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
-          >
-            <User size={14} className="text-secondary" />
-            <span>Profile Name</span>
-          </label>
-          <input
-            id={nameId}
-            type="text"
-            name="name"
-            defaultValue={details.name}
-            required
-            placeholder="Enter full name"
-            className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={dobId}
-            className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
-          >
-            <Calendar size={14} className="text-secondary" />
-            <span>Date of Birth (DOB)</span>
-          </label>
-          <input
-            id={dobId}
-            type="date"
-            name="dob"
-            defaultValue={details.dob}
-            required
-            className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={mobileId}
-            className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
-          >
-            <Phone size={14} className="text-secondary" />
-            <span>Mobile Number</span>
-          </label>
-          <input
-            id={mobileId}
-            type="tel"
-            name="mobile"
-            defaultValue={details.mobile}
-            required
-            placeholder="e.g. +91 98765 43210"
-            className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {profileFields.map(({ key, label, icon: Icon, multiline, ...attributes }) => {
+          const Field = multiline ? "textarea" : "input";
+          const fieldId = id + "-" + key;
+          return (
+            <div key={key}>
+              <label
+                htmlFor={fieldId}
+                className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
+              >
+                <Icon size={14} className="text-secondary" />
+                {label}
+              </label>
+              <Field
+                {...attributes}
+                id={fieldId}
+                name={key}
+                rows={multiline ? 4 : undefined}
+                defaultValue={details[key] ?? ""}
+                className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+              />
+            </div>
+          );
+        })}
       </div>
 
       {profileError && (

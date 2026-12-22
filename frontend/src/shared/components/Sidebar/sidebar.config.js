@@ -63,6 +63,7 @@ export const MENU_ITEMS = [
     name: "Profile",
     path: "/employee/profile",
     icon: UserCircle,
+    available: true,
     permission: PERMISSIONS.PROFILE_READ_OWN,
   },
 ];

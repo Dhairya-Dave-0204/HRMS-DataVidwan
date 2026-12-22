@@ -73,6 +73,31 @@ test("leave dates are inclusive and pending requests do not mark attendance", as
   assert.equal(status(), "Leave");
 });
 
+test("profile shows authenticated initials and respects read and update permissions", () => {
+  const path = "/employee/profile";
+  const user = {
+    id: "employee",
+    email: "anita@example.com",
+    roles: ["EMPLOYEE", "HR_ADMIN"],
+    permissions: [PERMISSIONS.DASHBOARD_READ_OWN],
+    employee: { firstName: "Anita", lastName: "Sharma", initials: "AS", employeeCode: "EMP001" },
+  };
+  assert.doesNotMatch(dashboard(null, false, path), /My Profile/);
+  assert.match(dashboard(user, false, path), /Access denied/);
+  assert.doesNotMatch(dashboard(user), /href="\/employee\/profile"/);
+
+  user.permissions.push(PERMISSIONS.PROFILE_READ_OWN);
+  const html = dashboard(user, false, path);
+  assert.match(html, /href="\/employee\/profile"/);
+  assert.match(html, />AS<\/span>/);
+  assert.match(html, /Anita Sharma/);
+  assert.match(html, /EMP001/);
+  assert.match(html, /HR Admin/);
+  assert.doesNotMatch(html, /Edit Profile|<img|type="file"/);
+  user.permissions.push(PERMISSIONS.PROFILE_UPDATE_OWN);
+  assert.match(dashboard(user, false, path), /Edit Profile/);
+});
+
 test("holiday navigation and annual calendar require dashboard access", () => {
   const path = "/employee/holidays";
   const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };

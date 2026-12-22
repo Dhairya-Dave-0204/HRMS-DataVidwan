@@ -10,8 +10,8 @@ import {
   DailyWorkReport,
   Holidays,
   Leaves,
+  Profile,
 } from "@/employee/employeePages.index";
-// import Profile from "@/employee/pages/Profile";
 
 const EmployeeRoutes = (
   <>
@@ -71,7 +71,14 @@ const EmployeeRoutes = (
       }
     />
 
-    {/* <Route path="profile" element={<Profile />} /> */}
+    <Route
+      path="profile"
+      element={
+        <PermissionRoute requiredPermission={PERMISSIONS.PROFILE_READ_OWN}>
+          <Profile />
+        </PermissionRoute>
+      }
+    />
   </>
 );
 

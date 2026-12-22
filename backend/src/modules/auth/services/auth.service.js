@@ -117,7 +117,7 @@ export const loginEmployee = async ({ email, password, userAgent }) => {
   const employee = await Employee.findOne({
     userId: user._id,
   })
-    .select("_id employeeCode firstName lastName profileImage")
+    .select("_id employeeCode firstName lastName profileImage designation")
     .lean();
 
   if (!employee) {
@@ -241,6 +241,7 @@ export const loginEmployee = async ({ email, password, userAgent }) => {
         firstName: employee.firstName,
         lastName: employee.lastName,
         profileImage: employee.profileImage,
+        designation: employee.designation ?? null,
       },
     },
   };
@@ -250,7 +251,7 @@ export const getCurrentUser = async (auth) => {
   const employee = await Employee.findOne({
     userId: auth.userId,
   })
-    .select("_id employeeCode firstName lastName")
+    .select("_id employeeCode firstName lastName designation")
     .lean();
 
   if (!employee) {
@@ -271,6 +272,7 @@ export const getCurrentUser = async (auth) => {
       employeeCode: employee.employeeCode,
       firstName: employee.firstName,
       lastName: employee.lastName,
+      designation: employee.designation ?? null,
     },
   };
 };

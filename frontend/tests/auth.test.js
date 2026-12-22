@@ -120,7 +120,7 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.doesNotMatch(html, />Roles</);
   assert.match(html, /HR Admin/);
   assert.match(html, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
-  for (const label of ["Full Name", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {
+  for (const label of ["First Name", "Last Name", "Contact Name", "Relationship", "Contact Number", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {
     assert.ok(html.includes(label));
   }
   assert.doesNotMatch(html, /Edit Profile|<img|type="file"/);

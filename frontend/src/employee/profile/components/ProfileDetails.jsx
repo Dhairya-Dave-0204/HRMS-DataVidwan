@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Lock, Pencil } from "lucide-react";
-import { profileFields } from "@/employee/profile/profileFields";
+import { profileSections } from "@/employee/profile/profileFields";
 import ProfileForm from "@/employee/profile/components/ProfileForm";
 
 export default function ProfileDetails({ details, onPreview, employeeCode, designation, canEdit }) {
@@ -33,22 +33,29 @@ export default function ProfileDetails({ details, onPreview, employeeCode, desig
               </button>
             </div>
           )}
-          <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2">
-            {profileFields.map(({ key, label, icon: Icon }) => (
-              <div
-                key={key}
-                className="p-3.5 border rounded-xl bg-background border-border"
-              >
-                <p className="flex items-center gap-1.5 text-xs font-medium text-text-secondary">
-                  <Icon size={13} className="text-secondary" />
-                  {label}
-                </p>
-                <p className="mt-1 text-sm font-semibold whitespace-pre-wrap wrap-break-word text-text-primary">
-                  {details[key] || "Not provided"}
-                </p>
+          {profileSections.map(({ title, fields }) => (
+            <fieldset key={title} className="min-w-0 mb-6">
+              <legend className="w-full pb-2 mb-4 text-sm font-semibold border-b border-border text-primary">
+                {title}
+              </legend>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {fields.map(({ key, label, icon: Icon, wide }) => (
+                  <div
+                    key={key}
+                    className={`p-3.5 border rounded-xl bg-background border-border ${wide ? "sm:col-span-2" : ""}`}
+                  >
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-text-secondary">
+                      <Icon size={13} className="text-secondary" />
+                      {label}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold whitespace-pre-wrap wrap-break-word text-text-primary">
+                      {details[key] || "Not provided"}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </fieldset>
+          ))}
         </>
       )}
 

@@ -14,15 +14,11 @@ export default function Profile() {
   const { user } = useAuth();
   const { employee, email, roles } = user;
   const canEdit = hasPermission(user, PERMISSIONS.PROFILE_UPDATE_OWN);
-  const fullName = [employee.firstName, employee.lastName]
-    .filter(Boolean)
-    .join(" ");
 
   return (
     <ProfileOverview
       key={user.id}
       employee={employee}
-      fullName={fullName}
       email={email}
       roles={roles}
       canEdit={canEdit}
@@ -30,15 +26,13 @@ export default function Profile() {
   );
 }
 
-function ProfileOverview({ employee, fullName, email, roles, canEdit }) {
-  const [details, setDetails] = useState({ name: fullName });
-  const names = details.name.split(/\s+/);
-  const initials = details.name === fullName
-    ? employee.initials
-    : [names[0], names.length > 1 ? names.at(-1) : ""]
-        .map((part) => Array.from(part)[0])
-        .join("")
-        .toUpperCase();
+function ProfileOverview({ employee, email, roles, canEdit }) {
+  const [details, setDetails] = useState({
+    firstName: employee.firstName,
+    lastName: employee.lastName,
+  });
+  const names = [details.firstName, details.lastName].filter(Boolean);
+  const initials = names.map((name) => Array.from(name)[0]).join("").toUpperCase();
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -63,7 +57,7 @@ function ProfileOverview({ employee, fullName, email, roles, canEdit }) {
       <section className="p-6 border shadow-sm rounded-2xl bg-card border-border">
         <ProfileSummary
           initials={initials}
-          name={details.name}
+          name={names.join(" ")}
           email={email}
           roles={roles}
         />

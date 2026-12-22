@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
 import { Check } from "lucide-react";
-import { profileFields } from "@/employee/profile/profileFields";
+import { profileSections } from "@/employee/profile/profileFields";
+
+function validPhone(value) {
+  return /^\+?[\d ()-]+$/.test(value) && /^\d{10,15}$/.test(value.replace(/\D/g, ""));
+}
 
 export default function ProfileForm({ details, onPreview, onCancel }) {
   const id = useId();
@@ -10,14 +14,23 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const next = Object.fromEntries(
-      profileFields.map(({ key }) => [key, data.get(key).trim()]),
+      Array.from(data, ([key, value]) => [key, value.trim()]),
     );
-    if (next.name.length < 2) {
-      setProfileError("Full name must be at least 2 characters.");
+    if (!next.firstName || !next.lastName) {
+      setProfileError("Enter both your first and last name.");
       return;
     }
-    if (!/^\d{10,15}$/.test(next.mobile.replace(/\D/g, ""))) {
-      setProfileError("Please enter a valid phone number (10-15 digits).");
+    if (!validPhone(next.mobile)) {
+      setProfileError("Enter a phone number with 10 to 15 digits.");
+      return;
+    }
+    const contact = [next.emergencyName, next.emergencyRelation, next.emergencyPhone];
+    if (contact.some(Boolean) && !contact.every(Boolean)) {
+      setProfileError("Include the emergency contact's name, relationship and number, or leave all three blank.");
+      return;
+    }
+    if (next.emergencyPhone && !validPhone(next.emergencyPhone)) {
+      setProfileError("Enter an emergency contact number with 10 to 15 digits.");
       return;
     }
     onPreview(next);
@@ -37,31 +50,38 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
           Preview only. Changes reset when you leave this page.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {profileFields.map(({ key, label, icon: Icon, multiline, ...attributes }) => {
-          const Field = multiline ? "textarea" : "input";
-          const fieldId = id + "-" + key;
-          return (
-            <div key={key}>
-              <label
-                htmlFor={fieldId}
-                className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
-              >
-                <Icon size={14} className="text-secondary" />
-                {label}
-              </label>
-              <Field
-                {...attributes}
-                id={fieldId}
-                name={key}
-                rows={multiline ? 4 : undefined}
-                defaultValue={details[key] ?? ""}
-                className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-              />
-            </div>
-          );
-        })}
-      </div>
+      {profileSections.map(({ title, fields }) => (
+        <fieldset key={title} className="min-w-0 mb-6">
+          <legend className="w-full pb-2 mb-4 text-sm font-semibold border-b border-border text-primary">
+            {title}
+          </legend>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {fields.map(({ key, label, icon: Icon, wide, multiline, ...attributes }) => {
+              const Field = multiline ? "textarea" : "input";
+              const fieldId = id + "-" + key;
+              return (
+                <div key={key} className={wide ? "sm:col-span-2" : undefined}>
+                  <label
+                    htmlFor={fieldId}
+                    className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
+                  >
+                    <Icon size={14} className="text-secondary" />
+                    {label}
+                  </label>
+                  <Field
+                    {...attributes}
+                    id={fieldId}
+                    name={key}
+                    rows={multiline ? 4 : undefined}
+                    defaultValue={details[key] ?? ""}
+                    className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
 
       {profileError && (
         <p

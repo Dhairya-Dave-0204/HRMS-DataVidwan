@@ -93,6 +93,10 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.match(html, /Anita Sharma/);
   assert.match(html, /EMP001/);
   assert.match(html, /HR Admin/);
+  assert.match(html, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
+  for (const label of ["Full Name", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {
+    assert.ok(html.includes(label));
+  }
   assert.doesNotMatch(html, /Edit Profile|<img|type="file"/);
   user.permissions.push(PERMISSIONS.PROFILE_UPDATE_OWN);
   assert.match(dashboard(user, false, path), /Edit Profile/);

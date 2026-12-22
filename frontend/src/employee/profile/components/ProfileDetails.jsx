@@ -1,20 +1,13 @@
 import { useState } from "react";
-import { Calendar, Lock, Pencil, Phone, User } from "lucide-react";
+import { Lock, Pencil } from "lucide-react";
+import { profileFields } from "@/employee/profile/profileFields";
+import ProfileForm from "@/employee/profile/components/ProfileForm";
 
-import { ProfileForm } from "@/employee/profile/components/profileComponent.index";
-
-const fields = [
-  { key: "name", label: "Profile Name", icon: User },
-  { key: "dob", label: "Date of Birth", icon: Calendar },
-  { key: "mobile", label: "Mobile Number", icon: Phone },
-];
-
-export default function ProfileDetails({ name, employeeCode, roles, canEdit }) {
-  const [details, setDetails] = useState({ name, dob: "", mobile: "" });
+export default function ProfileDetails({ details, onPreview, employeeCode, roles, canEdit }) {
   const [editing, setEditing] = useState(false);
 
   function preview(next) {
-    setDetails(next);
+    onPreview(next);
     setEditing(false);
   }
 
@@ -40,8 +33,8 @@ export default function ProfileDetails({ name, employeeCode, roles, canEdit }) {
               </button>
             </div>
           )}
-          <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-3">
-            {fields.map(({ key, label, icon: Icon }) => (
+          <div className="grid grid-cols-1 gap-4 mb-6 sm:grid-cols-2">
+            {profileFields.map(({ key, label, icon: Icon }) => (
               <div
                 key={key}
                 className="p-3.5 border rounded-xl bg-background border-border"
@@ -50,7 +43,7 @@ export default function ProfileDetails({ name, employeeCode, roles, canEdit }) {
                   <Icon size={13} className="text-secondary" />
                   {label}
                 </p>
-                <p className="mt-1 text-sm font-semibold wrap-break-word text-text-primary">
+                <p className="mt-1 text-sm font-semibold whitespace-pre-wrap wrap-break-word text-text-primary">
                   {details[key] || "Not provided"}
                 </p>
               </div>

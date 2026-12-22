@@ -1,45 +1,33 @@
 import { useId, useState } from "react";
 import { Check } from "lucide-react";
-import { profileSections } from "@/employee/profile/profileFields";
+import { fieldValue, prepareUpdates, profileSections } from "@/employee/profile/profileFields";
 
-function validPhone(value) {
-  return /^\+?[\d ()-]+$/.test(value) && /^\d{10,15}$/.test(value.replace(/\D/g, ""));
-}
-
-export default function ProfileForm({ details, onPreview, onCancel }) {
+export default function ProfileForm({ details, onSave, saving, onCancel }) {
   const id = useId();
-  const [profileError, setProfileError] = useState("");
+  const [errors, setErrors] = useState({});
 
-  function handleSubmit(event) {
+  // The mounted inputs hold the draft until save or cancellation.
+  async function handleSubmit(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const next = Object.fromEntries(
-      Array.from(data, ([key, value]) => [key, value.trim()]),
-    );
-    if (!next.firstName || !next.lastName) {
-      setProfileError("Enter both your first and last name.");
+    if (saving) return;
+    const { updates, errors } = prepareUpdates(details, new FormData(event.currentTarget));
+    if (Object.keys(errors).length) return setErrors(errors);
+    if (!Object.keys(updates).length) {
+      setErrors({ form: "There are no changes to save." });
       return;
     }
-    if (!validPhone(next.mobile)) {
-      setProfileError("Enter a phone number with 10 to 15 digits.");
-      return;
-    }
-    const contact = [next.emergencyName, next.emergencyRelation, next.emergencyPhone];
-    if (contact.some(Boolean) && !contact.every(Boolean)) {
-      setProfileError("Include the emergency contact's name, relationship and number, or leave all three blank.");
-      return;
-    }
-    if (next.emergencyPhone && !validPhone(next.emergencyPhone)) {
-      setProfileError("Enter an emergency contact number with 10 to 15 digits.");
-      return;
-    }
-    onPreview(next);
+    setErrors({});
+    const failure = await onSave(updates);
+    if (failure) setErrors(failure);
   }
 
   return (
     <form
       onSubmit={handleSubmit}
-      onChange={() => setProfileError("")}
+      noValidate
+      onChange={({ target }) => setErrors((previous) => ({
+        ...previous, form: undefined, [target.name]: undefined,
+      }))}
       className="p-5 mb-6 space-y-5 border rounded-2xl bg-background border-border"
     >
       <div>
@@ -47,11 +35,11 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
           Edit Profile Details
         </h3>
         <p className="text-xs text-text-secondary">
-          Preview only. Changes reset when you leave this page.
+          Leave all three emergency contact fields blank to remove the contact.
         </p>
       </div>
       {profileSections.map(({ title, fields }) => (
-        <fieldset key={title} className="min-w-0 mb-6">
+        <fieldset disabled={saving} key={title} className="min-w-0 mb-6">
           <legend className="w-full pb-2 mb-4 text-sm font-semibold border-b border-border text-primary">
             {title}
           </legend>
@@ -73,9 +61,21 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
                     id={fieldId}
                     name={key}
                     rows={multiline ? 4 : undefined}
-                    defaultValue={details[key] ?? ""}
+                    defaultValue={fieldValue(details, key) ?? ""}
+                    aria-invalid={Boolean(errors[key])}
+                    aria-describedby={errors[key] ? fieldId + "-error" : undefined}
                     className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
                   />
+                  {key === "bio" && (
+                    <p className="mt-1 text-xs text-text-secondary">
+                      Your bio is visible to colleagues in the Employee Directory.
+                    </p>
+                  )}
+                  {errors[key] && (
+                    <p id={fieldId + "-error"} role="alert" className="mt-1 text-xs text-red-600">
+                      {errors[key]}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -83,17 +83,18 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
         </fieldset>
       ))}
 
-      {profileError && (
+      {errors.form && (
         <p
           role="alert"
           className="px-3 py-2 text-xs text-red-600 border border-red-200 rounded-lg bg-red-50"
         >
-          {profileError}
+          {errors.form}
         </p>
       )}
 
       <div className="flex flex-wrap justify-end gap-2.5">
         <button
+          disabled={saving}
           type="button"
           onClick={onCancel}
           className="px-4 py-2 text-sm font-semibold transition-all duration-200 border cursor-pointer rounded-xl bg-card border-border text-text-secondary hover:text-text-primary active:scale-95"
@@ -101,11 +102,12 @@ export default function ProfileForm({ details, onPreview, onCancel }) {
           Cancel
         </button>
         <button
+          disabled={saving}
           type="submit"
           className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-white transition-all duration-200 rounded-xl shadow-sm cursor-pointer bg-primary hover:bg-primary-hover hover:shadow-md active:scale-95"
         >
           <Check size={16} />
-          <span>Preview Changes</span>
+          <span>{saving ? "Saving..." : "Save Changes"}</span>
         </button>
       </div>
     </form>

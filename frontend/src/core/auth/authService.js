@@ -9,7 +9,7 @@ function normalizeUser({ user, employee = user?.employee }) {
     .join("")
     .toUpperCase();
 
-  return { ...user, employee: { id, employeeCode, firstName, lastName, initials } };
+  return { ...user, employee: { id, employeeCode, firstName, lastName, initials, designation: employee.designation ?? null } };
 }
 
 // Each method returns the nested data from the API response envelope.

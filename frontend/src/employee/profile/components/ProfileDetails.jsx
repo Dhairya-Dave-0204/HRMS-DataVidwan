@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Lock, Pencil } from "lucide-react";
-import { profileSections } from "@/employee/profile/profileFields";
+import { fieldValue, profileSections } from "@/employee/profile/profileFields";
 import ProfileForm from "@/employee/profile/components/ProfileForm";
 
-export default function ProfileDetails({ details, onPreview, employeeCode, designation, canEdit }) {
+export default function ProfileDetails({ details, onSave, saving, canEdit }) {
   const [editing, setEditing] = useState(false);
 
-  function preview(next) {
-    onPreview(next);
-    setEditing(false);
+  async function save(updates) {
+    const errors = await onSave(updates);
+    if (!errors) setEditing(false);
+    return errors;
   }
 
   return (
@@ -16,7 +17,8 @@ export default function ProfileDetails({ details, onPreview, employeeCode, desig
       {canEdit && editing ? (
         <ProfileForm
           details={details}
-          onPreview={preview}
+          onSave={save}
+          saving={saving}
           onCancel={() => setEditing(false)}
         />
       ) : (
@@ -49,7 +51,7 @@ export default function ProfileDetails({ details, onPreview, employeeCode, desig
                       {label}
                     </p>
                     <p className="mt-1 text-sm font-semibold whitespace-pre-wrap wrap-break-word text-text-primary">
-                      {details[key] || "Not provided"}
+                      {fieldValue(details, key) || "Not provided"}
                     </p>
                   </div>
                 ))}
@@ -61,15 +63,15 @@ export default function ProfileDetails({ details, onPreview, employeeCode, desig
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[
-          ["Employee ID", employeeCode],
-          ["Designation", designation || "Not provided"],
+          ["Employee ID", details.employeeCode],
+          ["Designation", details.designation || "Not provided"],
         ].map(([label, value]) => (
           <div key={label}>
             <p className="flex items-center gap-1.5 mb-2 text-sm font-semibold text-text-primary">
               {label}
               <Lock size={14} className="text-text-muted" />
             </p>
-            <p className="px-4 py-2.5 text-sm border rounded-xl bg-background border-border text-text-secondary">
+            <p className="px-4 py-2.5 wrap-anywhere text-sm border rounded-xl bg-background border-border text-text-secondary">
               {value}
             </p>
           </div>

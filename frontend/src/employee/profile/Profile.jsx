@@ -71,7 +71,7 @@ function ProfileOverview({ employee, fullName, email, roles, canEdit }) {
           details={details}
           onPreview={setDetails}
           employeeCode={employee.employeeCode}
-          roles={roles}
+          designation={employee.designation}
           canEdit={canEdit}
         />
       </section>

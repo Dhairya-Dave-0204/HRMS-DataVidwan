@@ -104,7 +104,7 @@ test("profile shows authenticated initials and respects read and update permissi
     email: "anita@example.com",
     roles: ["EMPLOYEE", "HR_ADMIN"],
     permissions: [PERMISSIONS.DASHBOARD_READ_OWN],
-    employee: { firstName: "Anita", lastName: "Sharma", initials: "AS", employeeCode: "EMP001" },
+    employee: { firstName: "Anita", lastName: "Sharma", initials: "AS", employeeCode: "EMP001", designation: "Software Developer" },
   };
   assert.doesNotMatch(dashboard(null, false, path), /My Profile/);
   assert.match(dashboard(user, false, path), /Access denied/);
@@ -116,6 +116,8 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.match(html, />AS<\/span>/);
   assert.match(html, /Anita Sharma/);
   assert.match(html, /EMP001/);
+  assert.match(html, /Designation.*Software Developer/s);
+  assert.doesNotMatch(html, />Roles</);
   assert.match(html, /HR Admin/);
   assert.match(html, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
   for (const label of ["Full Name", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {

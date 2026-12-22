@@ -9,6 +9,9 @@ export const PERMISSIONS = Object.freeze({
   // Employee directory
   DIRECTORY_READ_ALL: "directory:read:all",
 
+  // Organization holidays
+  HOLIDAY_READ_ALL: "holiday:read:all",
+
   // Attendance
   ATTENDANCE_READ_OWN: "attendance:read:own",
   ATTENDANCE_CREATE_OWN: "attendance:create:own",

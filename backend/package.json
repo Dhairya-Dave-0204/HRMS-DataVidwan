@@ -7,6 +7,10 @@
   "scripts": {
     "server": "nodemon ./src/server.js",
     "seed": "node ./src/scripts/seed.js",
+    "migrate:holiday-permission": "node src/scripts/migrateHolidayPermission.js",
+    "seed:holidays": "node src/scripts/seedHolidays.js",
+    "seed:holidays:dry-run": "node src/scripts/seedHolidays.js --dry-run",
+    "test:holidays": "node --test src/scripts/testHolidays.js",
     "test:auth": "node ./src/scripts/testAuth.js"
   },
   "imports": {

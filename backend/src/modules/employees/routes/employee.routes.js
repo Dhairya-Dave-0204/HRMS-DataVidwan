@@ -8,14 +8,20 @@ import { authorize } from "#src/middleware/authorize";
 import {
   getMyProfile,
   updateMyProfile,
+  getDirectory,
+  getDirectoryEmployee,
 } from "#src/modules/employees/controllers/employee.controller";
 
-import { validateProfileUpdate } from "#src/modules/employees/validators/employee.validator";
+import {
+  validateProfileUpdate,
+  validateDirectoryQuery,
+  validateDirectoryEmployeeId,
+} from "#src/modules/employees/validators/employee.validator";
 
 const router = Router();
 
 /*
- * Prevent caching of employee profile responses.
+ * Prevent caching of Employee module responses.
  */
 
 router.use((req, res, next) => {
@@ -25,7 +31,7 @@ router.use((req, res, next) => {
 });
 
 /*
- * All Employee module endpoints require authentication.
+ * All Employee endpoints require authentication.
  */
 
 router.use(authenticate);
@@ -41,6 +47,24 @@ router.patch(
   authorize(PERMISSIONS.PROFILE_UPDATE_OWN),
   validateProfileUpdate,
   updateMyProfile,
+);
+
+/*
+ * Employee directory.
+ */
+
+router.get(
+  "/directory",
+  authorize(PERMISSIONS.DIRECTORY_READ_ALL),
+  validateDirectoryQuery,
+  getDirectory,
+);
+
+router.get(
+  "/directory/:id",
+  authorize(PERMISSIONS.DIRECTORY_READ_ALL),
+  validateDirectoryEmployeeId,
+  getDirectoryEmployee,
 );
 
 export default router;

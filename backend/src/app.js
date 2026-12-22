@@ -169,12 +169,13 @@ app.get(["/api/health", "/api/health/ready"], (req, res, next) => {
  */
 
 import authRouter from "#src/modules/auth/routes/auth.routes";
+import employeeRouter from "#src/modules/employees/routes/employee.routes";
 
 // Future module integrations:
 //
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/employees", employeeRouter);
 // app.use("/api/v1/users", userRouter);
-// app.use("/api/v1/employees", employeeRouter);
 // app.use("/api/v1/attendance", attendanceRouter);
 // app.use("/api/v1/leaves", leaveRouter);
 

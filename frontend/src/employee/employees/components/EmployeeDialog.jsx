@@ -32,6 +32,9 @@ export default function EmployeeDialog({ employee, onClose }) {
           <X size={20} />
         </button>
         <EmployeeIdentity employee={employee} />
+        <p className="mt-3 text-center text-sm text-text-secondary [overflow-wrap:anywhere]">
+          {employee.email}
+        </p>
         <div className="pt-5 mt-6 border-t border-border">
           <h2 className="font-bold text-text-primary">Bio</h2>
           <p id="employee-bio" className="mt-2 text-sm leading-relaxed text-text-secondary">

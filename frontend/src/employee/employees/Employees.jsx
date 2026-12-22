@@ -11,8 +11,8 @@ export default function Employees() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const query = search.trim().toLowerCase();
-  const matches = employees.filter(({ name, role, designation }) =>
-    [name, role, designation].some((field) => field.toLowerCase().includes(query)),
+  const matches = employees.filter(({ name }) =>
+    name.toLowerCase().includes(query),
   );
 
   return (
@@ -44,8 +44,8 @@ export default function Employees() {
         />
         <input
           type="search"
-          aria-label="Search employees"
-          placeholder="Search by name, role or designation"
+          aria-label="Search employees by name"
+          placeholder="Search by name"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           className="w-full py-3 pl-11 pr-4 text-sm border shadow-sm rounded-xl outline-none bg-surface border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"

@@ -57,6 +57,7 @@ test("directory navigation and employee cards require dashboard permission", asy
   assert.equal(html.match(/aria-haspopup="dialog"/g).length, employees.length);
   for (const employee of employees) {
     assert.ok(html.includes(employee.name));
+    assert.ok(!html.includes(employee.email));
     assert.ok(html.includes(employee.designation));
     assert.ok(html.includes(employee.role));
     assert.ok(!html.includes(employee.bio));

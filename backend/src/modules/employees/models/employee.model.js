@@ -1,5 +1,35 @@
 import mongoose from "mongoose";
 
+const PHONE_REGEX = /^\+?[0-9]{10,15}$/;
+
+const emergencyContactSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 100,
+    },
+
+    relationship: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 50,
+    },
+
+    phoneNumber: {
+      type: String,
+      required: true,
+      trim: true,
+      match: [PHONE_REGEX, "Invalid emergency contact phone number."],
+    },
+  },
+  {
+    _id: false,
+  },
+);
+
 const employeeSchema = new mongoose.Schema(
   {
     userId: {
@@ -37,6 +67,54 @@ const employeeSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 2048,
+      default: null,
+    },
+
+    designation: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: null,
+    },
+
+    dateOfBirth: {
+      type: Date,
+      default: null,
+      validate: {
+        validator: (value) => {
+          if (value === null) return true;
+
+          return (
+            Number.isFinite(value.getTime()) && value.getTime() <= Date.now()
+          );
+        },
+        message: "Date of birth must be a valid past or present date.",
+      },
+    },
+
+    phoneNumber: {
+      type: String,
+      trim: true,
+      match: [PHONE_REGEX, "Invalid phone number."],
+      default: null,
+    },
+
+    emergencyContact: {
+      type: emergencyContactSchema,
+      default: null,
+    },
+
+    bio: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: null,
+    },
+
+    address: {
+      type: String,
+      trim: true,
+      maxlength: 500,
       default: null,
     },
   },

@@ -12,6 +12,7 @@ export function AuthProvider({ children }) {
   const [logoutStatus, setLogoutStatus] = useState("idle");
   const sessionRef = useRef(null);
   const pending = useRef(null);
+  const identityRequest = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -36,7 +37,7 @@ export function AuthProvider({ children }) {
           throw new Error("Account changed.");
         }
 
-        sessionRef.current = { user, accessToken };
+        sessionRef.current = { user, accessToken, loginId: previous?.loginId ?? Symbol() };
         setSession(sessionRef.current);
       } catch (error) {
         if (
@@ -85,12 +86,29 @@ export function AuthProvider({ children }) {
       if (!user?.id || !user.employee?.id || !accessToken) {
         throw new Error("Invalid login response.");
       }
-      sessionRef.current = { user, accessToken };
+      sessionRef.current = { user, accessToken, loginId: Symbol() };
       setSession(sessionRef.current);
       return user;
     } finally {
       setIsLoading(false);
     }
+  }
+
+  async function refreshUser() {
+    const current = sessionRef.current;
+    if (!current || current.loginId !== session?.loginId) return;
+
+    const request = ++identityRequest.current;
+    const { user } = await authService.getMe();
+    // Let a concurrent rotation publish its token before replacing identity.
+    if (pending.current) await pending.current;
+    const latest = sessionRef.current;
+    if (request !== identityRequest.current || latest?.loginId !== current.loginId) return;
+    if (user?.id !== latest.user.id || user.employee?.id !== latest.user.employee.id) {
+      throw new Error("Unexpected account identity.");
+    }
+    sessionRef.current = { ...latest, user };
+    setSession(sessionRef.current);
   }
 
   async function logout() {
@@ -148,6 +166,7 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(session),
     isLoading,
     login,
+    refreshUser,
     logout,
   };
 

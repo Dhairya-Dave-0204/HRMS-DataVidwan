@@ -97,7 +97,7 @@ test("leave dates are inclusive and pending requests do not mark attendance", as
   assert.equal(status(), "Leave");
 });
 
-test("profile shows authenticated initials and respects read and update permissions", () => {
+test("profile shows authenticated initials and respects read and update permissions", async () => {
   const path = "/employee/profile";
   const user = {
     id: "employee",
@@ -111,21 +111,31 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.doesNotMatch(dashboard(user), /href="\/employee\/profile"/);
 
   user.permissions.push(PERMISSIONS.PROFILE_READ_OWN);
-  const html = dashboard(user, false, path);
-  assert.match(html, /href="\/employee\/profile"/);
+  const loading = dashboard(user, false, path);
+  assert.match(loading, /Loading profile/);
+  assert.match(loading, /href="\/employee\/profile"/);
+  const { ProfileDetails, ProfileSummary } = await vite.ssrLoadModule(
+    "@/employee/profile/components/profileComponent.index.js",
+  );
+  const profile = { ...user.employee, email: user.email, roles: user.roles };
+  const details = () => renderToStaticMarkup(h(ProfileDetails, {
+    details: profile, canEdit: hasPermission(user, PERMISSIONS.PROFILE_UPDATE_OWN),
+  }));
+  const html = renderToStaticMarkup(h(ProfileSummary, { profile })) + details();
+  assert.match(html, /Not provided/);
   assert.match(html, />AS<\/span>/);
   assert.match(html, /Anita Sharma/);
   assert.match(html, /EMP001/);
   assert.match(html, /Designation.*Software Developer/s);
   assert.doesNotMatch(html, />Roles</);
   assert.match(html, /HR Admin/);
-  assert.match(html, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
+  assert.match(loading, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
   for (const label of ["First Name", "Last Name", "Contact Name", "Relationship", "Contact Number", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {
     assert.ok(html.includes(label));
   }
   assert.doesNotMatch(html, /Edit Profile|<img|type="file"/);
   user.permissions.push(PERMISSIONS.PROFILE_UPDATE_OWN);
-  assert.match(dashboard(user, false, path), /Edit Profile/);
+  assert.match(details(), /Edit Profile/);
 });
 
 test("holiday navigation and annual calendar require dashboard access", () => {
@@ -362,6 +372,52 @@ test("login and session restoration expose the same employee initials", async (t
 
   const login = await service.login({});
   const restored = await service.getMe();
-  assert.deepEqual(login.user.employee, { ...employee, initials: "AS" });
+  assert.deepEqual(login.user.employee, { ...employee, initials: "AS", designation: null });
   assert.deepEqual(restored.user, login.user);
+});
+
+test("profile patches contain only changed editable fields and complete contacts", async () => {
+  const { prepareUpdates } = await vite.ssrLoadModule("@/employee/profile/profileFields.js");
+  const profile = {
+    firstName: "Ana", lastName: "Van Roy", dateOfBirth: "2000-02-29",
+    phoneNumber: "+12345678901", bio: "Hello", address: "One\nTwo",
+    emergencyContact: { name: "Chris", relationship: "Friend", phoneNumber: "0123456789" },
+  };
+  const draft = new FormData();
+  for (const [key, value] of Object.entries(profile)) {
+    if (key !== "emergencyContact") draft.set(key, value);
+  }
+  for (const [key, value] of Object.entries(profile.emergencyContact)) {
+    draft.set("emergencyContact." + key, value);
+  }
+  for (const key of ["id", "userId", "employeeCode", "email", "roles", "designation"]) {
+    draft.set(key, "ignored");
+  }
+  const prepare = () => prepareUpdates(profile, draft);
+  assert.deepEqual(prepare(), { updates: {}, errors: {} });
+  draft.set("firstName", "  \u00c9va-Marie  ");
+  assert.deepEqual(prepare().updates, { firstName: "\u00c9va-Marie" });
+  draft.set("firstName", "Ana");
+  draft.set("emergencyContact.relationship", "Parent");
+  assert.deepEqual(prepare().updates, {
+    emergencyContact: { ...profile.emergencyContact, relationship: "Parent" },
+  });
+  draft.set("emergencyContact.name", "");
+  assert.ok(prepare().errors["emergencyContact.name"]);
+  for (const key of ["emergencyContact.relationship", "emergencyContact.phoneNumber", "bio", "address"]) {
+    draft.set(key, " ");
+  }
+  assert.deepEqual(prepare(), { errors: {}, updates: { bio: null, address: null, emergencyContact: null } });
+  for (const date of ["", "2023-02-29", "9999-01-01", "0000-01-01"]) {
+    draft.set("dateOfBirth", date);
+    assert.ok(prepare().errors.dateOfBirth);
+  }
+  for (const phone of ["", "123456789", "1234567890a", "123-4567890", "1234567890123456"]) {
+    draft.set("phoneNumber", phone);
+    assert.ok(prepare().errors.phoneNumber);
+  }
+  for (const [key, limit] of [["firstName", 100], ["lastName", 100], ["bio", 500], ["address", 500], ["emergencyContact.relationship", 50]]) {
+    draft.set(key, "a".repeat(limit + 1));
+    assert.ok(prepare().errors[key]);
+  }
 });

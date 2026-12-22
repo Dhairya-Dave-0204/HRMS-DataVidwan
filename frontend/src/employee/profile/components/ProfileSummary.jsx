@@ -4,7 +4,13 @@ const roleLabels = {
   SUPER_ADMIN: "Super Admin",
 };
 
-export default function ProfileSummary({ initials, name, email, roles }) {
+export default function ProfileSummary({ profile }) {
+  const { firstName, lastName, email, roles } = profile;
+  const name = [firstName, lastName].join(" ");
+  const initials = [firstName, lastName]
+    .map((part) => Array.from(part.trim())[0])
+    .join("")
+    .toUpperCase();
   return (
     <div className="flex items-center gap-4 pb-6 mb-6 border-b border-border">
       <span

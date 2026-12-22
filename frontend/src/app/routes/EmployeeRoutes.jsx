@@ -39,7 +39,7 @@ const EmployeeRoutes = (
     <Route
       path="employees"
       element={
-        <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
+        <PermissionRoute requiredPermission={PERMISSIONS.DIRECTORY_READ_ALL}>
           <Employees />
         </PermissionRoute>
       }

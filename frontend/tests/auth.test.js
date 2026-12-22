@@ -43,28 +43,73 @@ function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   );
 }
 
-test("directory navigation and employee cards require dashboard permission", async () => {
+test("directory route and sidebar require directory permission", () => {
   const path = "/employee/employees";
   assert.doesNotMatch(dashboard(null, false, path), /Employee Directory/);
-  const denied = dashboard({ permissions: [] }, false, path);
-  assert.match(denied, /Access denied/);
-  assert.doesNotMatch(denied, /Aarav Sharma|href="\/employee\/employees"/);
   const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  const denied = dashboard(user, false, path);
+  assert.match(denied, /Access denied/);
+  assert.doesNotMatch(denied, /Loading employees|href="\/employee\/employees"/);
+  user.permissions.push(PERMISSIONS.DIRECTORY_READ_ALL);
   const html = dashboard(user, false, path);
   assert.match(html, /href="\/employee\/employees"/);
   assert.match(html, /Employee Directory/);
-  const { employees } = await vite.ssrLoadModule("@/employee/employees/data/employees.js");
-  assert.equal(html.match(/aria-haspopup="dialog"/g).length, employees.length);
-  for (const employee of employees) {
-    assert.ok(html.includes(employee.name));
-    assert.ok(!html.includes(employee.email));
-    assert.ok(html.includes(employee.designation));
-    assert.ok(html.includes(employee.role));
-    assert.ok(!html.includes(employee.bio));
-  }
-  assert.match(html, />AS<\/span>/);
-  assert.doesNotMatch(html, /<table|Clocked In|Reports Submitted|Notify|DV-EMP-001/);
+  assert.match(html, /Loading employees/);
   assert.match(html, /Back to Dashboard/);
+});
+
+test("directory cards show professional identity only and support multiple roles", async () => {
+  const { EmployeeIdentity, EmployeeDialog } = await vite.ssrLoadModule(
+    "@/employee/employees/components/employeeComponent.index.js",
+  );
+  const employee = {
+    firstName: "Ana Maria", lastName: "Van Roy", designation: null,
+    roles: ["EMPLOYEE", "HR_ADMIN", "SUPER_ADMIN"],
+    email: "ana@example.com", bio: "Test biography", address: "Private address",
+  };
+  const card = renderToStaticMarkup(h(EmployeeIdentity, { employee }));
+  for (const text of ["AV", "Ana Maria Van Roy", "Not provided", "Employee", "HR Admin", "Super Admin"]) {
+    assert.ok(card.includes(text));
+  }
+  assert.doesNotMatch(card, /ana@example|Test biography|Private address/);
+  const dialog = renderToStaticMarkup(h(EmployeeDialog, { employee, details: employee }));
+  assert.match(dialog, /ana@example.com/);
+  assert.match(dialog, /Test biography/);
+  assert.doesNotMatch(dialog, /Private address/);
+  assert.doesNotThrow(() => renderToStaticMarkup(h(EmployeeIdentity, { employee: { roles: null } })));
+});
+
+test("directory ranges use returned count and hide unnecessary controls", async () => {
+  const { EmployeePagination } = await vite.ssrLoadModule(
+    "@/employee/employees/components/employeeComponent.index.js",
+  );
+  const render = (page, count, totalPages, totalEmployees) => renderToStaticMarkup(
+    h(EmployeePagination, { count, pagination: { page, limit: 20, totalPages, totalEmployees } }),
+  );
+  assert.equal(render(1, 0, 0, 0), "");
+  assert.doesNotMatch(render(1, 2, 1, 2), /Next|Previous/);
+  const last = render(3, 17, 3, 57);
+  assert.match(last, /Showing 41\u201357 of 57 employees/);
+  assert.match(last, /disabled=""[^>]*>Next/);
+  assert.match(render(1, 20, 3, 57), /disabled=""[^>]*>Previous/);
+});
+
+test("directory service forwards trimmed search, page and cancellation to the shared client", async (t) => {
+  const { getEmployees, getEmployeeById } = await vite.ssrLoadModule(
+    "@/employee/employees/services/employeeService.js",
+  );
+  const { signal } = new AbortController();
+  const calls = [];
+  t.mock.method(api, "get", async (url, config) => {
+    calls.push({ url, ...config });
+    return { data: { data: "result" } };
+  });
+  assert.equal(await getEmployees({ search: "  Ana V  ", page: 2 }, { signal }), "result");
+  assert.equal(await getEmployeeById("abc", { signal }), "result");
+  assert.deepEqual(calls, [
+    { url: "/employees/directory", params: { search: "Ana V", page: 2, limit: 20 }, signal },
+    { url: "/employees/directory/abc", signal },
+  ]);
 });
 
 test("leave history and request creation use separate permissions", () => {

@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import EmployeeIdentity from "@/employee/employees/components/EmployeeIdentity";
 
-export default function EmployeeDialog({ employee, onClose }) {
+export default function EmployeeDialog({ employee, details, error, onRetry, onClose }) {
   const dialog = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     element.showModal();
     return () => element.close();
@@ -14,8 +14,8 @@ export default function EmployeeDialog({ employee, onClose }) {
   return (
     <dialog
       ref={dialog}
-      aria-label={employee.name}
-      aria-describedby="employee-bio"
+      aria-label="Employee details"
+      aria-describedby={details ? "employee-bio" : undefined}
       onCancel={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -31,16 +31,33 @@ export default function EmployeeDialog({ employee, onClose }) {
         >
           <X size={20} />
         </button>
-        <EmployeeIdentity employee={employee} />
-        <p className="mt-3 text-center text-sm text-text-secondary [overflow-wrap:anywhere]">
-          {employee.email}
-        </p>
-        <div className="pt-5 mt-6 border-t border-border">
-          <h2 className="font-bold text-text-primary">Bio</h2>
-          <p id="employee-bio" className="mt-2 text-sm leading-relaxed text-text-secondary">
-            {employee.bio}
+        <EmployeeIdentity employee={details ?? employee} />
+        {error ? (
+          <div role="alert" className="mt-5 text-sm text-center text-text-secondary">
+            <p>{error.message}</p>
+            {error.retry && (
+              <button type="button" className="mt-2 font-semibold text-primary" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
+        ) : details ? (
+          <>
+            <p className="mt-3 text-center text-sm text-text-secondary wrap-anywhere">
+              {details.email || "Not provided"}
+            </p>
+            <div className="pt-5 mt-6 border-t border-border">
+              <h2 className="font-bold text-text-primary">Bio</h2>
+              <p id="employee-bio" className="mt-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-text-secondary">
+                {details.bio || "Not provided"}
+              </p>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="mt-5 text-center text-sm text-text-secondary">
+            Loading email and bio...
           </p>
-        </div>
+        )}
       </div>
     </dialog>
   );

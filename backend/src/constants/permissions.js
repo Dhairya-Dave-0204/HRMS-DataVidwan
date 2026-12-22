@@ -6,6 +6,9 @@ export const PERMISSIONS = Object.freeze({
   PROFILE_READ_OWN: "profile:read:own",
   PROFILE_UPDATE_OWN: "profile:update:own",
 
+  // Employee directory
+  DIRECTORY_READ_ALL: "directory:read:all",
+
   // Attendance
   ATTENDANCE_READ_OWN: "attendance:read:own",
   ATTENDANCE_CREATE_OWN: "attendance:create:own",

@@ -43,6 +43,29 @@ function dashboard(user, isLoading = false, path = "/employee/dashboard") {
   );
 }
 
+test("directory navigation and employee cards require dashboard permission", async () => {
+  const path = "/employee/employees";
+  assert.doesNotMatch(dashboard(null, false, path), /Employee Directory/);
+  const denied = dashboard({ permissions: [] }, false, path);
+  assert.match(denied, /Access denied/);
+  assert.doesNotMatch(denied, /Aarav Sharma|href="\/employee\/employees"/);
+  const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  const html = dashboard(user, false, path);
+  assert.match(html, /href="\/employee\/employees"/);
+  assert.match(html, /Employee Directory/);
+  const { employees } = await vite.ssrLoadModule("@/employee/employees/data/employees.js");
+  assert.equal(html.match(/aria-haspopup="dialog"/g).length, employees.length);
+  for (const employee of employees) {
+    assert.ok(html.includes(employee.name));
+    assert.ok(html.includes(employee.designation));
+    assert.ok(html.includes(employee.role));
+    assert.ok(!html.includes(employee.bio));
+  }
+  assert.match(html, />AS<\/span>/);
+  assert.doesNotMatch(html, /<table|Clocked In|Reports Submitted|Notify|DV-EMP-001/);
+  assert.match(html, /Back to Dashboard/);
+});
+
 test("leave history and request creation use separate permissions", () => {
   const path = "/employee/leaves";
   const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };

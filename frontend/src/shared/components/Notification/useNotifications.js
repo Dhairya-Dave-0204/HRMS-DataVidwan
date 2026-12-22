@@ -1,3 +1,4 @@
+import { useDirectNotifications } from "@/shared/components/Notification/useDirectNotifications";
 import { useCalendarTasks } from "@/employee/attendance/hooks/useCalendarTasks";
 import { useLocation } from "react-router-dom";
 import { useState, useSyncExternalStore } from "react";
@@ -6,8 +7,6 @@ import { getOffsetIsoDate } from "@/utils/date.utils";
 
 import {
   TASK_POPUP_SHOWN_KEY,
-  EMPLOYEE_NOTIFICATIONS_KEY,
-  readDirectNotifications,
   readUnreadAnnouncementCount,
 } from "@/shared/components/Notification/notification.utils";
 
@@ -24,9 +23,7 @@ export default function useNotifications() {
     today: tasksByDate[todayIso] ?? [],
     tomorrow: tasksByDate[tomorrowIso] ?? [],
   };
-  const [directNotifications, setDirectNotifications] = useState(() =>
-    readDirectNotifications(),
-  );
+  const { notifications: activeDirectList, save } = useDirectNotifications();
   const [showTaskPopup, setShowTaskPopup] = useState(() => {
     if (typeof document === "undefined") return false;
     const groups = activeGroups;
@@ -48,11 +45,6 @@ export default function useNotifications() {
     readUnreadAnnouncementCount,
   );
 
-  // Keep notification bar lists synchronized with latest localStorage updates
-  const latestDirectNotifications = showNotifications
-    ? readDirectNotifications()
-    : directNotifications;
-
   const dismissTaskPopup = () => {
     try {
       sessionStorage.setItem(TASK_POPUP_SHOWN_KEY, "true");
@@ -70,20 +62,10 @@ export default function useNotifications() {
   };
 
   const handleMarkDirectNotificationRead = (id) => {
-    const next = latestDirectNotifications.map((item) =>
+    save(activeDirectList.map((item) =>
       item.id === id ? { ...item, read: true } : item,
-    );
-    setDirectNotifications(next);
-    try {
-      localStorage.setItem(EMPLOYEE_NOTIFICATIONS_KEY, JSON.stringify(next));
-    } catch {
-      // Keep the updated list in memory.
-    }
+    ));
   };
-
-  const activeDirectList = showNotifications
-    ? latestDirectNotifications
-    : directNotifications;
 
   const reminderSections = [
     {

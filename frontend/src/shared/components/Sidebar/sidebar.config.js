@@ -30,6 +30,8 @@ export const MENU_ITEMS = [
     name: "Employees",
     path: "/employee/employees",
     icon: Users,
+    available: true,
+    permission: PERMISSIONS.DASHBOARD_READ_OWN,
   },
   {
     name: "Attendance",

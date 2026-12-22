@@ -8,6 +8,7 @@ import {
   Attendance,
   Dashboard,
   DailyWorkReport,
+  Employees,
   Holidays,
   Leaves,
   Profile,
@@ -31,6 +32,15 @@ const EmployeeRoutes = (
       element={
         <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
           <Announcements />
+        </PermissionRoute>
+      }
+    />
+
+    <Route
+      path="employees"
+      element={
+        <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
+          <Employees />
         </PermissionRoute>
       }
     />

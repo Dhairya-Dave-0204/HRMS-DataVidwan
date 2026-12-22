@@ -5,3 +5,4 @@ export { default as DailyWorkReport } from "@/employee/daily-work-report/DailyWo
 export { default as Holidays } from "@/employee/holidays/Holidays";
 export { default as Leaves } from "@/employee/leaves/Leaves";
 export { default as Profile } from "@/employee/profile/Profile";
+export { default as Employees } from "@/employee/employees/Employees";

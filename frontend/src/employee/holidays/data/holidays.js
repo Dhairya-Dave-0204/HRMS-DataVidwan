@@ -30,8 +30,6 @@ export const holidays = Object.entries(HOLIDAYS_MAP).map(([iso, holiday]) => {
   };
 });
 
-export const annualHolidays = holidays.filter(({ iso }) => iso.startsWith("2026-"));
-
 export function upcomingHolidays(today, limit) {
   return holidays.filter(({ iso }) => iso >= today).slice(0, limit);
 }

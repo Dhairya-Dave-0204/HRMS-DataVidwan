@@ -66,7 +66,7 @@ const EmployeeRoutes = (
     <Route
       path="holidays"
       element={
-        <PermissionRoute requiredPermission={PERMISSIONS.DASHBOARD_READ_OWN}>
+        <PermissionRoute requiredPermission={PERMISSIONS.HOLIDAY_READ_ALL}>
           <Holidays />
         </PermissionRoute>
       }

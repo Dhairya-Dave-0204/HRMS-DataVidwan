@@ -1,3 +1,4 @@
+import { getOrganizationDate, presentHoliday } from "../src/employee/holidays/holidayDates.js";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h } from "react";
@@ -183,17 +184,65 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.match(details(), /Edit Profile/);
 });
 
-test("holiday navigation and annual calendar require dashboard access", () => {
+test("holiday navigation and direct access require dedicated permission", () => {
   const path = "/employee/holidays";
-  const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };
+  const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };
   assert.doesNotMatch(dashboard(null, false, path), /Annual Holiday Calendar/);
-  assert.match(dashboard({ permissions: [] }, false, path), /Access denied/);
+  const denied = dashboard(user, false, path);
+  assert.match(denied, /Access denied/);
+  assert.doesNotMatch(denied, /href="\/employee\/holidays"|Loading holidays/);
+  user.permissions.push(PERMISSIONS.HOLIDAY_READ_ALL);
   assert.match(dashboard(user), /href="\/employee\/holidays"/);
   assert.match(dashboard(user, false, "/employee/attendance"), /All 2026/);
   const html = dashboard(user, false, path);
-  assert.match(html, /2026 Annual Holiday Calendar/);
-  assert.equal(html.match(/<tbody.*?<\/tbody>/s)[0].match(/<tr /g).length, 16);
-  assert.doesNotMatch(html, /Jan 01, 2027/);
+  assert.ok(html.includes(getOrganizationDate().slice(0, 4) + " Annual Holiday Calendar"));
+  assert.match(html, /Loading holidays/);
+  assert.doesNotMatch(html, /Total Holidays|No holidays|<tbody/);
+});
+
+test("organization year changes at Kolkata midnight", () => {
+  assert.equal(getOrganizationDate(new Date("2026-12-31T18:29:59.999Z")), "2026-12-31");
+  assert.equal(getOrganizationDate(new Date("2026-12-31T18:30:00Z")), "2027-01-01");
+});
+
+test("date-only formatting preserves weekday and counts today as upcoming", () => {
+  const today = "2024-02-29";
+  const row = presentHoliday({ date: today, type: "COMPANY" }, today);
+  assert.equal(row.dateLabel, "Feb 29, 2024");
+  assert.equal(row.day, "Thursday");
+  assert.equal(row.type, "COMPANY");
+  assert.equal(row.status, "Upcoming");
+  assert.equal(presentHoliday({ date: "2023-12-31" }, today).status, "Completed");
+  assert.equal(presentHoliday({ date: "2025-01-01" }, today).status, "Upcoming");
+});
+
+test("annual summary counts all rows and table safely renders type labels", async () => {
+  const { HolidayTable, HolidaySummary } = await vite.ssrLoadModule(
+    "@/employee/holidays/components/holidayComponent.index.js",
+  );
+  const holidays = ["NATIONAL", "FESTIVAL", "COMPANY", "UNKNOWN"].map((type, i) =>
+    presentHoliday({ id: type, type, date: "2030-01-0" + (i + 1), name: type,
+      description: i ? null : "<test>" }, "2030-01-02"),
+  );
+  const render = (component, rows) => renderToStaticMarkup(h(component, { holidays: rows, year: 2030 }));
+  const counts = (rows) => [...render(HolidaySummary, rows).matchAll(/>(\d+)<\/p>/g)].map((m) => Number(m[1]));
+  assert.deepEqual(counts([]), [0, 0, 0]);
+  assert.deepEqual(counts(holidays), [4, 3, 1]);
+  const html = render(HolidayTable, holidays);
+  assert.match(html, /National Holiday.*Festival Holiday.*Company Holiday.*Other/s);
+  assert.match(html, /&lt;test&gt;/);
+  assert.doesNotMatch(html, />null<|>undefined</);
+});
+
+test("holiday service uses shared client and forwards year, signal and failures", async (t) => {
+  const { getHolidays } = await vite.ssrLoadModule("@/employee/holidays/services/holidayService.js");
+  const { signal } = new AbortController();
+  const result = { year: 2030, holidays: [] };
+  const get = t.mock.method(api, "get", async () => ({ data: { data: result } }));
+  assert.equal(await getHolidays(2030, { signal }), result);
+  assert.deepEqual(get.mock.calls[0].arguments, ["/holidays", { params: { year: 2030 }, signal }]);
+  get.mock.mockImplementation(async () => { throw new Error("offline"); });
+  await assert.rejects(getHolidays(2030), /offline/);
 });
 
 test("daily work report navigation, history and submission require the correct permissions", () => {

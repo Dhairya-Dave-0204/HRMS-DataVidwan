@@ -1,11 +1,11 @@
 import { Calendar, CheckCircle2, PartyPopper } from "lucide-react";
 
-export default function HolidaySummary({ holidays }) {
+export default function HolidaySummary({ holidays, year }) {
   const upcoming = holidays.filter((holiday) => holiday.status === "Upcoming").length;
   const cards = [
-    { label: "Total Holidays (2026)", count: holidays.length, icon: Calendar, color: "bg-accent-background text-secondary" },
+    { label: "Total Holidays (" + year + ")", count: holidays.length, icon: Calendar, color: "bg-accent-background text-secondary" },
     { label: "Remaining Upcoming", count: upcoming, icon: PartyPopper, color: "bg-warning/15 text-warning" },
-    { label: "Completed This Year", count: holidays.length - upcoming, icon: CheckCircle2, color: "bg-success/15 text-success" },
+    { label: "Completed", count: holidays.length - upcoming, icon: CheckCircle2, color: "bg-success/15 text-success" },
   ];
 
   return (

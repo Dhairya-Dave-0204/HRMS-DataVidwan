@@ -1,20 +1,20 @@
 import { useState } from "react";
 import { CheckCircle2, Clock, Search } from "lucide-react";
 
-const TYPE_BADGE_STYLES = {
-  "National Holiday": "bg-primary/10 text-primary",
-  Festival: "bg-accent-background text-secondary",
-  Optional: "bg-info/15 text-info",
-};
-const TYPE_FILTERS = ["All", ...Object.keys(TYPE_BADGE_STYLES)];
+const categories = new Map([
+  ["NATIONAL", { label: "National Holiday", style: "bg-primary/10 text-primary" }],
+  ["FESTIVAL", { label: "Festival Holiday", style: "bg-accent-background text-secondary" }],
+  ["COMPANY", { label: "Company Holiday", style: "bg-info/15 text-info" }],
+]);
+const TYPE_FILTERS = ["All", ...categories.keys()];
 
-export default function HolidayTable({ holidays }) {
+export default function HolidayTable({ holidays, year }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("All");
   const query = searchQuery.trim().toLowerCase();
-  const filteredHolidays = holidays.filter(({ type, name, month, date, day }) => {
+  const filteredHolidays = holidays.filter(({ type, name, month, dateLabel, day }) => {
     if (selectedType !== "All" && selectedType !== type) return false;
-    return [name, month, date, day].some((value) => value.toLowerCase().includes(query));
+    return [name, month, dateLabel, day].some((value) => value.toLowerCase().includes(query));
   });
 
   return (
@@ -38,7 +38,7 @@ export default function HolidayTable({ holidays }) {
         <div className="flex flex-wrap items-center gap-2">
           {TYPE_FILTERS.map((type) => (
             <button
-              key={type}
+              key={categories.get(type)?.label ?? type}
               aria-pressed={selectedType === type}
               type="button"
               onClick={() => setSelectedType(type)}
@@ -48,7 +48,7 @@ export default function HolidayTable({ holidays }) {
                   : "bg-background text-text-secondary border-border hover:border-secondary/60"
               }`}
             >
-              {type}
+              {categories.get(type)?.label ?? type}
             </button>
           ))}
         </div>
@@ -78,7 +78,7 @@ export default function HolidayTable({ holidays }) {
             ) : (
               filteredHolidays.map((holiday) => (
                 <tr
-                  key={holiday.iso}
+                  key={holiday.id}
                   className={`transition-colors hover:bg-background/70 ${
                     holiday.status === "Upcoming"
                       ? "bg-accent-background/35"
@@ -86,10 +86,15 @@ export default function HolidayTable({ holidays }) {
                   }`}
                 >
                   <td className="px-4 py-3.5 font-semibold whitespace-nowrap text-text-primary">
-                    {holiday.date}
+                    {holiday.dateLabel}
                   </td>
-                  <td className="px-4 py-3.5 font-medium text-text-primary">
+                  <td className="px-4 py-3.5 font-medium text-text-primary wrap-anywhere">
                     {holiday.name}
+                    {holiday.description && (
+                      <p className="mt-1 text-xs font-normal text-text-secondary whitespace-pre-wrap">
+                        {holiday.description}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 whitespace-nowrap text-text-secondary">
                     {holiday.day}
@@ -97,11 +102,11 @@ export default function HolidayTable({ holidays }) {
                   <td className="px-4 py-3.5 whitespace-nowrap">
                     <span
                       className={`inline-flex px-2.5 py-1 text-xs font-semibold rounded-lg ${
-                        TYPE_BADGE_STYLES[holiday.type] ||
+                        categories.get(holiday.type)?.style ||
                         "bg-background text-text-secondary"
                       }`}
                     >
-                      {holiday.type}
+                      {categories.get(holiday.type)?.label ?? "Other"}
                     </span>
                   </td>
                   <td className="px-4 py-3.5 whitespace-nowrap">
@@ -129,7 +134,7 @@ export default function HolidayTable({ holidays }) {
 
       <p className="text-xs text-text-muted">
         Showing {filteredHolidays.length} of {holidays.length}{" "}
-        holidays in 2026.
+        holidays in {year}.
       </p>
     </section>
   );

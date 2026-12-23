@@ -45,7 +45,7 @@ export const MENU_ITEMS = [
     path: "/employee/holidays",
     icon: PartyPopper,
     available: true,
-    permission: PERMISSIONS.DASHBOARD_READ_OWN,
+    permission: PERMISSIONS.HOLIDAY_READ_ALL,
   },
   {
     name: "Leaves",

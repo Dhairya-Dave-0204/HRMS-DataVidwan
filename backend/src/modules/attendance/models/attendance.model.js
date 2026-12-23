@@ -1,11 +1,13 @@
 import mongoose from "mongoose";
 
-import { cutoffMinutes, validatePolicy } from "#src/config/attendance";
+import { validatePolicy } from "#src/config/attendance";
 import { ATTENDANCE_CLASSIFICATION } from "#src/constants/attendanceStatus";
 
 import {
   calendarDate,
   classifyDuration,
+  elapsedSeconds,
+  isLateArrival,
   isCanonicalDate,
   organizationTime,
   timestamp,
@@ -89,10 +91,7 @@ attendanceSchema.pre("validate", function () {
   const start = organizationTime(clockInAt, policySnapshot.timezone);
   if (start.date !== day)
     this.invalidate("date", "Clock-in belongs to another organization date.");
-  if (
-    this.isLate !==
-    start.milliseconds > cutoffMinutes(policySnapshot) * 60000
-  ) {
+  if (this.isLate !== isLateArrival(start, policySnapshot)) {
     this.invalidate(
       "isLate",
       "Punctuality disagrees with the recorded policy.",
@@ -115,7 +114,7 @@ attendanceSchema.pre("validate", function () {
       "Clock-out must follow clock-in on the same organization date.",
     );
   }
-  const seconds = Math.floor((clockOutAt - clockInAt) / 1000);
+  const seconds = elapsedSeconds(clockInAt, clockOutAt);
   if (workingDurationSeconds !== seconds) {
     this.invalidate(
       "workingDurationSeconds",

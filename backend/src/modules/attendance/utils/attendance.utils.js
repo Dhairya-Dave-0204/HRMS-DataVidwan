@@ -1,3 +1,4 @@
+import { cutoffMinutes } from "#src/config/attendance";
 import { ATTENDANCE_CLASSIFICATION } from "#src/constants/attendanceStatus";
 
 export function parseCalendarDate(value) {
@@ -72,4 +73,12 @@ export function classifyDuration(seconds, policy) {
   if (seconds >= policy.halfDayMinimumSeconds)
     return ATTENDANCE_CLASSIFICATION.HALF_DAY;
   return ATTENDANCE_CLASSIFICATION.INSUFFICIENT_HOURS;
+}
+
+export function isLateArrival(localTime, policy) {
+  return localTime.milliseconds > cutoffMinutes(policy) * 60000;
+}
+
+export function elapsedSeconds(start, end) {
+  return Math.floor((end.getTime() - start.getTime()) / 1000);
 }

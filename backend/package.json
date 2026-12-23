@@ -5,6 +5,9 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
+    "init:attendance": "node src/scripts/initAttendance.js",
+    "migrate:attendance-start-date": "node src/scripts/migrateAttendanceStartDate.js",
+    "test:attendance": "node --test src/tests/attendance.model.test.js src/tests/attendance.migration.test.js",
     "server": "nodemon ./src/server.js",
     "seed": "node ./src/scripts/seed.js",
     "migrate:holiday-permission": "node src/scripts/migrateHolidayPermission.js",

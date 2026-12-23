@@ -27,3 +27,7 @@ export const getHolidaysByYear = async (year) => {
     holidays: holidays.map(serializeHoliday),
   };
 };
+
+export async function isOrganizationHoliday(date) {
+  return Boolean(await Holiday.exists({ date }));
+}

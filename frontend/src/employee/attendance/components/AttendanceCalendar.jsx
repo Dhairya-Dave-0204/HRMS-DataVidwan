@@ -28,7 +28,7 @@ export default function AttendanceCalendar({
   }
 
   return (
-    <section className="min-w-0 overflow-x-auto p-6 border shadow-sm lg:col-span-8 rounded-2xl bg-card border-border space-y-5">
+    <section className="min-w-0 p-6 space-y-5 overflow-x-auto border shadow-sm lg:col-span-8 rounded-2xl bg-card border-border">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-accent-background text-secondary">
@@ -42,7 +42,7 @@ export default function AttendanceCalendar({
             type="button"
             onClick={() => changeMonth(-1)}
             aria-label="Previous month"
-            className="p-2 transition-colors border rounded-xl cursor-pointer bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
+            className="p-2 transition-colors border cursor-pointer rounded-xl bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
           >
             <ChevronLeft size={16} />
           </button>
@@ -57,7 +57,7 @@ export default function AttendanceCalendar({
             type="button"
             onClick={() => changeMonth(1)}
             aria-label="Next month"
-            className="p-2 transition-colors border rounded-xl cursor-pointer bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
+            className="p-2 transition-colors border cursor-pointer rounded-xl bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
           >
             <ChevronRight size={16} />
           </button>
@@ -65,7 +65,7 @@ export default function AttendanceCalendar({
       </div>
 
       {/* Weekday Headers */}
-      <div className="grid min-w-[560px] grid-cols-7 gap-2 text-center">
+      <div className="grid grid-cols-7 gap-2 text-center min-w-140">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
@@ -77,7 +77,7 @@ export default function AttendanceCalendar({
       </div>
 
       {/* Calendar Cells */}
-      <div className="grid min-w-[560px] grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-2 min-w-140">
         {calendarDays.map((cell, index) => {
           if (!cell) {
             return (

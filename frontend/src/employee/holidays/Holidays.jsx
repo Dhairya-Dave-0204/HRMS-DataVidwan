@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useAuth } from "@/core/auth/useAuth";
-import { hasPermission, PERMISSIONS } from "@/core/authorization/permissions";
-import { getHolidays } from "@/employee/holidays/services/holidayService";
-import { getOrganizationDate, presentHoliday } from "@/employee/holidays/holidayDates";
-import { HolidaySummary, HolidayTable } from "@/employee/holidays/components/holidayComponent.index";
+
+import { getOffsetIsoDate } from "@/utils/date.utils";
+import { annualHolidays } from "@/employee/holidays/data/holidays";
+
+import {
+  HolidaySummary,
+  HolidayTable,
+} from "@/employee/holidays/components/holidayComponent.index";
 
 export default function Holidays() {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -41,7 +44,8 @@ function Calendar() {
             {year} Annual Holiday Calendar
           </h1>
           <p className="text-sm text-text-secondary">
-            Company holidays for {year}.
+            Complete list of all {holidays.length} company holidays for the year
+            2026.
           </p>
         </div>
 
@@ -69,7 +73,7 @@ function Calendar() {
 
         <Link
           to="/employee/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border rounded-xl cursor-pointer bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border cursor-pointer rounded-xl bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
         >
           <ArrowLeft size={16} />
           <span>Back to Dashboard</span>

@@ -11,32 +11,42 @@ import {
   ProfileSummary,
 } from "@/employee/profile/components/profileComponent.index";
 
-import { getProfile, updateProfile } from "@/employee/profile/services/profileService";
+import {
+  getProfile,
+  updateProfile,
+} from "@/employee/profile/services/profileService";
 
 function checkProfile(profile, employeeId) {
   const contact = profile?.emergencyContact;
   if (
-    !employeeId || profile?.id !== employeeId ||
+    !employeeId ||
+    profile?.id !== employeeId ||
     !["firstName", "lastName", "employeeCode", "email"].every(
       (key) => typeof profile[key] === "string" && profile[key].trim(),
     ) ||
-    !Array.isArray(profile.roles) || profile.roles.some((role) => typeof role !== "string") ||
+    !Array.isArray(profile.roles) ||
+    profile.roles.some((role) => typeof role !== "string") ||
     ["dateOfBirth", "phoneNumber", "bio", "address", "designation"].some(
       (key) => profile[key] != null && typeof profile[key] !== "string",
     ) ||
-    (contact != null && ["name", "relationship", "phoneNumber"].some(
-      (key) => typeof contact[key] !== "string",
-    ))
-  ) throw new Error("Invalid profile response.");
+    (contact != null &&
+      ["name", "relationship", "phoneNumber"].some(
+        (key) => typeof contact[key] !== "string",
+      ))
+  )
+    throw new Error("Invalid profile response.");
   return profile;
 }
 
 function failureMessage(error, action) {
   const status = error.response?.status;
-  if (status === 403) return "You do not have permission to " + action + " this profile.";
-  if (status === 503) return "Profile service temporarily unavailable. Try again later.";
+  if (status === 403)
+    return "You do not have permission to " + action + " this profile.";
+  if (status === 503)
+    return "Profile service temporarily unavailable. Try again later.";
   if (status === 404) return "Employee profile unavailable. Contact HR.";
-  if (!status && error.request) return "Connection interrupted. Check your network and try again.";
+  if (!status && error.request)
+    return "Connection interrupted. Check your network and try again.";
   return "Unable to " + action + " your profile. Please try again.";
 }
 
@@ -86,10 +96,13 @@ function ProfileOverview({ employeeId, canEdit }) {
         // A completed save still affects the shared identity after navigation.
         refreshUser().catch(() => {
           if (!signal.aborted) {
-            toast.success("Profile saved. Reload the workspace to refresh your displayed name.", {
-              id: "profile-save",
-              duration: 7000,
-            });
+            toast.success(
+              "Profile saved. Reload the workspace to refresh your displayed name.",
+              {
+                id: "profile-save",
+                duration: 7000,
+              },
+            );
           }
         });
       }
@@ -100,10 +113,15 @@ function ProfileOverview({ employeeId, canEdit }) {
       if (signal.aborted) return {};
       const { status, data } = error.response ?? {};
       if ([400, 422].includes(status) && Array.isArray(data?.errors)) {
-        const errors = { form: "Please check your profile details and try again." };
+        const errors = {
+          form: "Please check your profile details and try again.",
+        };
         for (const issue of data.errors) {
           if (typeof issue?.message === "string") {
-            const key = issue.field === "emergencyContact" ? "emergencyContact.name" : issue.field;
+            const key =
+              issue.field === "emergencyContact"
+                ? "emergencyContact.name"
+                : issue.field;
             errors[key] = issue.message;
           }
         }
@@ -162,7 +180,9 @@ function ProfileOverview({ employeeId, canEdit }) {
             />
           </>
         ) : (
-          <p role="status" className="text-sm text-text-secondary">Loading profile...</p>
+          <p role="status" className="text-sm text-text-secondary">
+            Loading profile...
+          </p>
         )}
       </section>
 

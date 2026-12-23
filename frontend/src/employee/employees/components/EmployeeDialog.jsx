@@ -2,7 +2,13 @@ import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import EmployeeIdentity from "@/employee/employees/components/EmployeeIdentity";
 
-export default function EmployeeDialog({ employee, details, error, onRetry, onClose }) {
+export default function EmployeeDialog({
+  employee,
+  details,
+  error,
+  onRetry,
+  onClose,
+}) {
   const dialog = useRef(null);
 
   useLayoutEffect(() => {
@@ -33,28 +39,41 @@ export default function EmployeeDialog({ employee, details, error, onRetry, onCl
         </button>
         <EmployeeIdentity employee={details ?? employee} />
         {error ? (
-          <div role="alert" className="mt-5 text-sm text-center text-text-secondary">
+          <div
+            role="alert"
+            className="mt-5 text-sm text-center text-text-secondary"
+          >
             <p>{error.message}</p>
             {error.retry && (
-              <button type="button" className="mt-2 font-semibold text-primary" onClick={onRetry}>
+              <button
+                type="button"
+                className="mt-2 font-semibold text-primary"
+                onClick={onRetry}
+              >
                 Retry
               </button>
             )}
           </div>
         ) : details ? (
           <>
-            <p className="mt-3 text-center text-sm text-text-secondary wrap-anywhere">
+            <p className="mt-3 text-sm text-center text-text-secondary wrap-anywhere">
               {details.email || "Not provided"}
             </p>
             <div className="pt-5 mt-6 border-t border-border">
               <h2 className="font-bold text-text-primary">Bio</h2>
-              <p id="employee-bio" className="mt-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-text-secondary">
+              <p
+                id="employee-bio"
+                className="mt-2 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-text-secondary"
+              >
                 {details.bio || "Not provided"}
               </p>
             </div>
           </>
         ) : (
-          <p role="status" className="mt-5 text-center text-sm text-text-secondary">
+          <p
+            role="status"
+            className="mt-5 text-sm text-center text-text-secondary"
+          >
             Loading email and bio...
           </p>
         )}

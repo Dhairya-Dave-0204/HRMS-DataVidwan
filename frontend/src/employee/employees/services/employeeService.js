@@ -1,6 +1,9 @@
 import apiClient from "@/core/services/apiClient";
 
-export async function getEmployees({ search = "", page = 1, limit = 20 } = {}, { signal } = {}) {
+export async function getEmployees(
+  { search = "", page = 1, limit = 20 } = {},
+  { signal } = {},
+) {
   const { data } = await apiClient.get("/employees/directory", {
     params: { search: search.trim(), page, limit },
     signal,
@@ -9,6 +12,9 @@ export async function getEmployees({ search = "", page = 1, limit = 20 } = {}, {
 }
 
 export async function getEmployeeById(id, { signal } = {}) {
-  const { data } = await apiClient.get("/employees/directory/" + encodeURIComponent(id), { signal });
+  const { data } = await apiClient.get(
+    "/employees/directory/" + encodeURIComponent(id),
+    { signal },
+  );
   return data.data;
 }

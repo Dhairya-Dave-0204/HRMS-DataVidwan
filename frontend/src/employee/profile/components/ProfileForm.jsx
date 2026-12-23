@@ -1,6 +1,11 @@
 import { useId, useState } from "react";
 import { Check } from "lucide-react";
-import { fieldValue, prepareUpdates, profileSections } from "@/employee/profile/profileFields";
+
+import {
+  fieldValue,
+  prepareUpdates,
+  profileSections,
+} from "@/employee/profile/profileFields";
 
 export default function ProfileForm({ details, onSave, saving, onCancel }) {
   const id = useId();
@@ -10,7 +15,10 @@ export default function ProfileForm({ details, onSave, saving, onCancel }) {
   async function handleSubmit(event) {
     event.preventDefault();
     if (saving) return;
-    const { updates, errors } = prepareUpdates(details, new FormData(event.currentTarget));
+    const { updates, errors } = prepareUpdates(
+      details,
+      new FormData(event.currentTarget),
+    );
     if (Object.keys(errors).length) return setErrors(errors);
     if (!Object.keys(updates).length) {
       setErrors({ form: "There are no changes to save." });
@@ -25,9 +33,13 @@ export default function ProfileForm({ details, onSave, saving, onCancel }) {
     <form
       onSubmit={handleSubmit}
       noValidate
-      onChange={({ target }) => setErrors((previous) => ({
-        ...previous, form: undefined, [target.name]: undefined,
-      }))}
+      onChange={({ target }) =>
+        setErrors((previous) => ({
+          ...previous,
+          form: undefined,
+          [target.name]: undefined,
+        }))
+      }
       className="p-5 mb-6 space-y-5 border rounded-2xl bg-background border-border"
     >
       <div>
@@ -44,41 +56,50 @@ export default function ProfileForm({ details, onSave, saving, onCancel }) {
             {title}
           </legend>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {fields.map(({ key, label, icon: Icon, wide, multiline, ...attributes }) => {
-              const Field = multiline ? "textarea" : "input";
-              const fieldId = id + "-" + key;
-              return (
-                <div key={key} className={wide ? "sm:col-span-2" : undefined}>
-                  <label
-                    htmlFor={fieldId}
-                    className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
-                  >
-                    <Icon size={14} className="text-secondary" />
-                    {label}
-                  </label>
-                  <Field
-                    {...attributes}
-                    id={fieldId}
-                    name={key}
-                    rows={multiline ? 4 : undefined}
-                    defaultValue={fieldValue(details, key) ?? ""}
-                    aria-invalid={Boolean(errors[key])}
-                    aria-describedby={errors[key] ? fieldId + "-error" : undefined}
-                    className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                  />
-                  {key === "bio" && (
-                    <p className="mt-1 text-xs text-text-secondary">
-                      Your bio is visible to colleagues in the Employee Directory.
-                    </p>
-                  )}
-                  {errors[key] && (
-                    <p id={fieldId + "-error"} role="alert" className="mt-1 text-xs text-red-600">
-                      {errors[key]}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+            {fields.map(
+              ({ key, label, icon: Icon, wide, multiline, ...attributes }) => {
+                const Field = multiline ? "textarea" : "input";
+                const fieldId = id + "-" + key;
+                return (
+                  <div key={key} className={wide ? "sm:col-span-2" : undefined}>
+                    <label
+                      htmlFor={fieldId}
+                      className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold text-text-primary"
+                    >
+                      <Icon size={14} className="text-secondary" />
+                      {label}
+                    </label>
+                    <Field
+                      {...attributes}
+                      id={fieldId}
+                      name={key}
+                      rows={multiline ? 4 : undefined}
+                      defaultValue={fieldValue(details, key) ?? ""}
+                      aria-invalid={Boolean(errors[key])}
+                      aria-describedby={
+                        errors[key] ? fieldId + "-error" : undefined
+                      }
+                      className="w-full px-3.5 py-2.5 text-sm border rounded-xl outline-none bg-card border-border text-text-primary focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                    />
+                    {key === "bio" && (
+                      <p className="mt-1 text-xs text-text-secondary">
+                        Your bio is visible to colleagues in the Employee
+                        Directory.
+                      </p>
+                    )}
+                    {errors[key] && (
+                      <p
+                        id={fieldId + "-error"}
+                        role="alert"
+                        className="mt-1 text-xs text-red-600"
+                      >
+                        {errors[key]}
+                      </p>
+                    )}
+                  </div>
+                );
+              },
+            )}
           </div>
         </fieldset>
       ))}

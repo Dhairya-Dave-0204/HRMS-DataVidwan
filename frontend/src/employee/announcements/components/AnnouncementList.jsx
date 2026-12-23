@@ -2,7 +2,12 @@ import { useState } from "react";
 import { Download, Search } from "lucide-react";
 import { downloadAnnouncement } from "@/employee/announcements/utils/announcements";
 
-export default function AnnouncementList({ announcements, selectedId, readIds, onOpen }) {
+export default function AnnouncementList({
+  announcements,
+  selectedId,
+  readIds,
+  onOpen,
+}) {
   const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const query = searchQuery.trim().toLowerCase();
@@ -36,7 +41,7 @@ export default function AnnouncementList({ announcements, selectedId, readIds, o
         {["All", "Unread", "Read"].map((tab) => (
           <button
             key={tab}
-              aria-pressed={filter === tab}
+            aria-pressed={filter === tab}
             type="button"
             onClick={() => setFilter(tab)}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-all duration-200 cursor-pointer ${

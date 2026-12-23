@@ -24,3 +24,10 @@ export const clockOut = asyncHandler(async (req, res) => {
     .status(200)
     .json(new ApiResponse(200, data, "Clock-out successful."));
 });
+
+export const getAttendanceHistory = asyncHandler(async (req, res) => {
+  const data = await attendance.getAttendanceHistory(req.auth.userId, req.validatedQuery);
+  return res
+    .status(200)
+    .json(new ApiResponse(200, data, "Attendance history retrieved successfully."));
+});

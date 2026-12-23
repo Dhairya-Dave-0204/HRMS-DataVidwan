@@ -5,9 +5,13 @@ import { PERMISSIONS } from "#src/constants/permissions";
 import { authenticate } from "#src/middleware/authenticate";
 import { authorize } from "#src/middleware/authorize";
 
-import { validateAttendanceRequest } from "#src/modules/attendance/validators/attendance.validator";
+import {
+  validateAttendanceRequest,
+  validateAttendanceHistoryQuery,
+} from "#src/modules/attendance/validators/attendance.validator";
 
 import {
+  getAttendanceHistory,
   getTodayAttendance,
   clockIn,
   clockOut,
@@ -20,11 +24,16 @@ router.use((req, res, next) => {
 });
 router.use(authenticate);
 
-const validate = [
-  json({ limit: "16kb", strict: false }),
-  validateAttendanceRequest,
-];
+const parseJson = json({ limit: "16kb", strict: false });
+const validate = [parseJson, validateAttendanceRequest];
 
+router.get(
+  "/history",
+  authorize(PERMISSIONS.ATTENDANCE_READ_OWN),
+  parseJson,
+  validateAttendanceHistoryQuery,
+  getAttendanceHistory,
+);
 router.get(
   "/today",
   authorize(PERMISSIONS.ATTENDANCE_READ_OWN),

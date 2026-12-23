@@ -31,3 +31,10 @@ export const getHolidaysByYear = async (year) => {
 export async function isOrganizationHoliday(date) {
   return Boolean(await Holiday.exists({ date }));
 }
+
+export function getHolidaysByDateRange(start, endExclusive) {
+  return Holiday.find({ date: { $gte: start, $lt: endExclusive } })
+    .select("_id name date type")
+    .sort({ date: 1 })
+    .lean();
+}

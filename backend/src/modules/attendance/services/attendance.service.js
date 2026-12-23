@@ -6,7 +6,15 @@ import {
 import { ApiError } from "#src/utils/ApiError";
 
 import { Employee } from "#src/modules/employees/models/employee.model";
-import { isOrganizationHoliday } from "#src/modules/holidays/services/holiday.service";
+import {
+  getMonthRange,
+  buildMonthlyCalendar,
+  calculateMonthlyStatistics,
+} from "#src/modules/attendance/utils/attendanceHistory.utils";
+import {
+  getHolidaysByDateRange,
+  isOrganizationHoliday,
+} from "#src/modules/holidays/services/holiday.service";
 import { Attendance } from "#src/modules/attendance/models/attendance.model";
 
 import {
@@ -51,10 +59,7 @@ async function dayTypeFor(date) {
     : days.WEEKLY_OFF;
 }
 
-async function loadToday(userId) {
-  const now = new Date();
-  const local = organizationTime(now, config.timezone);
-  const date = parseCalendarDate(local.date);
+async function resolveEmployee(userId) {
   const employee = await Employee.findOne({ userId })
     .select("_id attendanceStartDate")
     .lean();
@@ -64,6 +69,15 @@ async function loadToday(userId) {
   if (start != null && (!(start instanceof Date) || !isCanonicalDate(start))) {
     throw new ApiError(500, "Invalid employee attendance eligibility date.");
   }
+  return employee;
+}
+
+async function loadToday(userId) {
+  const now = new Date();
+  const local = organizationTime(now, config.timezone);
+  const date = parseCalendarDate(local.date);
+  const employee = await resolveEmployee(userId);
+  const start = employee.attendanceStartDate;
   const filter = { employeeId: employee._id, date };
   const [dayType, record] = await Promise.all([
     dayTypeFor(date),
@@ -211,4 +225,29 @@ export async function clockOut(userId) {
     );
   }
   return serialize(today, finalized);
+}
+
+export async function getAttendanceHistory(userId, query = {}) {
+  const now = new Date();
+  const { timezone, workingDays } = config;
+  const { date: today } = organizationTime(now, timezone);
+  const { year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7)) } = query;
+  const { start, end } = getMonthRange(year, month);
+  const employee = await resolveEmployee(userId);
+
+  const [records, holidays] = await Promise.all([
+    Attendance.find({ employeeId: employee._id, date: { $gte: start, $lt: end } })
+      .select("_id date clockInAt clockOutAt workingDurationSeconds classification isLate")
+      .lean(),
+    getHolidaysByDateRange(start, end),
+  ]);
+  const calendar = buildMonthlyCalendar({
+    start, end, today, workingDays, records, holidays,
+    attendanceStartDate: employee.attendanceStartDate,
+  });
+  return {
+    year, month, timezone, today, calendar,
+    statistics: calculateMonthlyStatistics(calendar),
+    serverTime: now.toISOString(),
+  };
 }

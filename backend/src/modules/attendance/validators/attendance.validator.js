@@ -6,6 +6,11 @@ export function validateAttendanceRequest(req, res, next) {
     message: "Unsupported query parameter.",
   }));
 
+  validateBody(req, errors);
+  return next();
+}
+
+function validateBody(req, errors) {
   const hasBody =
     Number(req.get("content-length")) > 0 || req.get("transfer-encoding");
   if (hasBody && !req.is("application/json")) {
@@ -21,5 +26,29 @@ export function validateAttendanceRequest(req, res, next) {
     }
   }
   if (errors.length) throw new ApiError(400, "Validation failed.", errors);
+}
+
+export function validateAttendanceHistoryQuery(req, res, next) {
+  const errors = [];
+  const query = {};
+  for (const [field, value] of Object.entries(req.query)) {
+    if (field !== "year" && field !== "month") {
+      errors.push({ field, message: "Unsupported query parameter." });
+      continue;
+    }
+    const pattern = field === "year" ? /^[1-9]\d{3}$/ : /^(0?[1-9]|1[0-2])$/;
+    if (typeof value !== "string" || !pattern.test(value)) {
+      errors.push({
+        field,
+        message: field === "year"
+          ? "Year must be a four-digit integer between 1000 and 9999."
+          : "Month must be an integer between 1 and 12.",
+      });
+    } else {
+      query[field] = Number(value);
+    }
+  }
+  validateBody(req, errors);
+  req.validatedQuery = query;
   return next();
 }

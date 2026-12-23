@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { calendarDate, isCanonicalDate } from "#src/modules/attendance/utils/attendance.utils";
 
 const PHONE_REGEX = /^\+?[0-9]{10,15}$/;
 
@@ -75,6 +76,13 @@ const employeeSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
       default: null,
+    },
+
+    attendanceStartDate: {
+      type: Date,
+      default: null,
+      set: calendarDate,
+      validate: { validator: isCanonicalDate, message: "Expected a UTC-midnight calendar date." },
     },
 
     dateOfBirth: {

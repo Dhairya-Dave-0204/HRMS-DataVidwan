@@ -28,8 +28,7 @@ export default function AnnouncementReader({ announcement, isRead, onToggle }) {
               {announcement.title}
             </h2>
             <p className="mt-1 text-xs text-text-secondary">
-              Published by {announcement.department} on{" "}
-              {announcement.date}
+              Published by {announcement.department} on {announcement.date}
             </p>
           </div>
 
@@ -40,9 +39,7 @@ export default function AnnouncementReader({ announcement, isRead, onToggle }) {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold transition-all duration-200 border rounded-xl cursor-pointer bg-background border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
             >
               {isRead ? <Mail size={14} /> : <MailOpen size={14} />}
-              <span>
-                {isRead ? "Mark as Unread" : "Mark as Read"}
-              </span>
+              <span>{isRead ? "Mark as Unread" : "Mark as Read"}</span>
             </button>
 
             <button

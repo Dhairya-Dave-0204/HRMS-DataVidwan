@@ -114,7 +114,7 @@ export default function EmployeeTable({ employees, onNotify }) {
                     </span>
                   </td>
 
-                  <td className="px-4 py-3.5 min-w-[210px] text-text-primary">
+                  <td className="px-4 py-3.5 min-w-52.5 text-text-primary">
                     {emp.ongoingWork}
                   </td>
 

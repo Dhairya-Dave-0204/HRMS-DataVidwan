@@ -12,13 +12,17 @@ export default function HolidayTable({ holidays }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("All");
   const query = searchQuery.trim().toLowerCase();
-  const filteredHolidays = holidays.filter(({ type, name, month, date, day }) => {
-    if (selectedType !== "All" && selectedType !== type) return false;
-    return [name, month, date, day].some((value) => value.toLowerCase().includes(query));
-  });
+  const filteredHolidays = holidays.filter(
+    ({ type, name, month, date, day }) => {
+      if (selectedType !== "All" && selectedType !== type) return false;
+      return [name, month, date, day].some((value) =>
+        value.toLowerCase().includes(query),
+      );
+    },
+  );
 
   return (
-    <section className="p-5 border shadow-sm rounded-2xl bg-card border-border space-y-4">
+    <section className="p-5 space-y-4 border shadow-sm rounded-2xl bg-card border-border">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-sm">
           <Search
@@ -57,7 +61,7 @@ export default function HolidayTable({ holidays }) {
       <div className="overflow-x-auto border rounded-xl border-border">
         <table className="w-full text-sm text-left border-collapse">
           <thead>
-            <tr className="border-b bg-background border-border text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            <tr className="text-xs font-semibold tracking-wider uppercase border-b bg-background border-border text-text-secondary">
               <th className="px-4 py-3.5">Date</th>
               <th className="px-4 py-3.5">Holiday</th>
               <th className="px-4 py-3.5">Day</th>
@@ -128,8 +132,7 @@ export default function HolidayTable({ holidays }) {
       </div>
 
       <p className="text-xs text-text-muted">
-        Showing {filteredHolidays.length} of {holidays.length}{" "}
-        holidays in 2026.
+        Showing {filteredHolidays.length} of {holidays.length} holidays in 2026.
       </p>
     </section>
   );

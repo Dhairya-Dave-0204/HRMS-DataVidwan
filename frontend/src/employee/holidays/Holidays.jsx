@@ -1,8 +1,13 @@
 import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
+
 import { getOffsetIsoDate } from "@/utils/date.utils";
 import { annualHolidays } from "@/employee/holidays/data/holidays";
-import { HolidaySummary, HolidayTable } from "@/employee/holidays/components/holidayComponent.index";
+
+import {
+  HolidaySummary,
+  HolidayTable,
+} from "@/employee/holidays/components/holidayComponent.index";
 
 export default function Holidays() {
   const today = getOffsetIsoDate();
@@ -20,14 +25,14 @@ export default function Holidays() {
             2026 Annual Holiday Calendar
           </h1>
           <p className="text-sm text-text-secondary">
-            Complete list of all {holidays.length} company holidays for
-            the year 2026.
+            Complete list of all {holidays.length} company holidays for the year
+            2026.
           </p>
         </div>
 
         <Link
           to="/employee/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border rounded-xl cursor-pointer bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border cursor-pointer rounded-xl bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
         >
           <ArrowLeft size={16} />
           <span>Back to Dashboard</span>

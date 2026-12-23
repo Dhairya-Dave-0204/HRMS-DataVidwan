@@ -5,7 +5,10 @@ export const HOLIDAYS_MAP = {
   "2026-02-15": { name: "Maha Shivaratri", type: "Optional" },
   "2026-03-04": { name: "Holi", type: "Festival" },
   "2026-04-03": { name: "Good Friday", type: "Optional" },
-  "2026-05-01": { name: "Maharashtra Day / Labour Day", type: "National Holiday" },
+  "2026-05-01": {
+    name: "Maharashtra Day / Labour Day",
+    type: "National Holiday",
+  },
   "2026-08-15": { name: "Independence Day", type: "National Holiday" },
   "2026-08-28": { name: "Raksha Bandhan", type: "Festival" },
   "2026-09-14": { name: "Ganesh Chaturthi", type: "Festival" },
@@ -24,13 +27,19 @@ export const holidays = Object.entries(HOLIDAYS_MAP).map(([iso, holiday]) => {
   return {
     ...holiday,
     iso,
-    date: date.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }),
+    date: date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "2-digit",
+      year: "numeric",
+    }),
     day: date.toLocaleDateString("en-US", { weekday: "long" }),
     month: date.toLocaleDateString("en-US", { month: "long" }),
   };
 });
 
-export const annualHolidays = holidays.filter(({ iso }) => iso.startsWith("2026-"));
+export const annualHolidays = holidays.filter(({ iso }) =>
+  iso.startsWith("2026-"),
+);
 
 export function upcomingHolidays(today, limit) {
   return holidays.filter(({ iso }) => iso >= today).slice(0, limit);

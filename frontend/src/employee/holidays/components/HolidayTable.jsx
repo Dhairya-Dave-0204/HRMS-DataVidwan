@@ -2,8 +2,14 @@ import { useState } from "react";
 import { CheckCircle2, Clock, Search } from "lucide-react";
 
 const categories = new Map([
-  ["NATIONAL", { label: "National Holiday", style: "bg-primary/10 text-primary" }],
-  ["FESTIVAL", { label: "Festival Holiday", style: "bg-accent-background text-secondary" }],
+  [
+    "NATIONAL",
+    { label: "National Holiday", style: "bg-primary/10 text-primary" },
+  ],
+  [
+    "FESTIVAL",
+    { label: "Festival Holiday", style: "bg-accent-background text-secondary" },
+  ],
   ["COMPANY", { label: "Company Holiday", style: "bg-info/15 text-info" }],
 ]);
 const TYPE_FILTERS = ["All", ...categories.keys()];
@@ -13,9 +19,9 @@ export default function HolidayTable({ holidays, year }) {
   const [selectedType, setSelectedType] = useState("All");
   const query = searchQuery.trim().toLowerCase();
   const filteredHolidays = holidays.filter(
-    ({ type, name, month, date, day }) => {
+    ({ type, name, month, dateLabel, day }) => {
       if (selectedType !== "All" && selectedType !== type) return false;
-      return [name, month, date, day].some((value) =>
+      return [name, month, dateLabel, day].some((value) =>
         value.toLowerCase().includes(query),
       );
     },
@@ -137,7 +143,8 @@ export default function HolidayTable({ holidays, year }) {
       </div>
 
       <p className="text-xs text-text-muted">
-        Showing {filteredHolidays.length} of {holidays.length} holidays in 2026.
+        Showing {filteredHolidays.length} of {holidays.length} holidays in{" "}
+        {year}.
       </p>
     </section>
   );

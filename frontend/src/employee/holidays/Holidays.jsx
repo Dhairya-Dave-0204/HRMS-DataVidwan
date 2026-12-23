@@ -2,8 +2,13 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { getOffsetIsoDate } from "@/utils/date.utils";
-import { annualHolidays } from "@/employee/holidays/data/holidays";
+import { useAuth } from "@/core/auth/useAuth";
+import { hasPermission, PERMISSIONS } from "@/core/authorization/permissions";
+import { getHolidays } from "@/employee/holidays/services/holidayService";
+import {
+  getOrganizationDate,
+  presentHoliday,
+} from "@/employee/holidays/holidayDates";
 
 import {
   HolidaySummary,
@@ -12,7 +17,11 @@ import {
 
 export default function Holidays() {
   const { user, isAuthenticated, isLoading } = useAuth();
-  if (isLoading || !isAuthenticated || !hasPermission(user, PERMISSIONS.HOLIDAY_READ_ALL)) {
+  if (
+    isLoading ||
+    !isAuthenticated ||
+    !hasPermission(user, PERMISSIONS.HOLIDAY_READ_ALL)
+  ) {
     return null;
   }
   return <Calendar key={user.id} />;
@@ -44,12 +53,15 @@ function Calendar() {
             {year} Annual Holiday Calendar
           </h1>
           <p className="text-sm text-text-secondary">
-            Complete list of all {holidays.length} company holidays for the year
-            2026.
+            Company holidays for {year}.
           </p>
         </div>
 
-        <div role="group" aria-label="Calendar year" className="inline-flex items-center border rounded-xl bg-surface border-border">
+        <div
+          role="group"
+          aria-label="Calendar year"
+          className="inline-flex items-center border rounded-xl bg-surface border-border"
+        >
           <button
             type="button"
             aria-label="Previous year"
@@ -59,7 +71,12 @@ function Calendar() {
           >
             <ChevronLeft size={16} />
           </button>
-          <span aria-live="polite" className="text-sm font-semibold text-text-primary">{year}</span>
+          <span
+            aria-live="polite"
+            className="text-sm font-semibold text-text-primary"
+          >
+            {year}
+          </span>
           <button
             type="button"
             aria-label="Next year"
@@ -102,15 +119,21 @@ function AnnualCalendar({ year, today }) {
         setRecords(data.holidays);
       })
       .catch((error) => {
-        if (!signal.aborted) setError(error.response?.status === 403 ? "denied" : "failed");
+        if (!signal.aborted)
+          setError(error.response?.status === 403 ? "denied" : "failed");
       });
     return () => controller.abort();
   }, [year, attempt]);
 
   if (error) {
     return (
-      <div role="alert" className="p-6 border rounded-2xl bg-card border-border text-text-secondary">
-        {error === "denied" ? "You do not have permission to view holidays." : (
+      <div
+        role="alert"
+        className="p-6 border rounded-2xl bg-card border-border text-text-secondary"
+      >
+        {error === "denied" ? (
+          "You do not have permission to view holidays."
+        ) : (
           <>
             <p>Unable to load holidays for {year}. Please try again.</p>
             <button
@@ -130,7 +153,11 @@ function AnnualCalendar({ year, today }) {
   }
 
   if (!records) {
-    return <p role="status" className="py-8 text-center text-text-secondary">Loading holidays for {year}...</p>;
+    return (
+      <p role="status" className="py-8 text-center text-text-secondary">
+        Loading holidays for {year}...
+      </p>
+    );
   }
 
   const holidays = records.map((holiday) => presentHoliday(holiday, today));

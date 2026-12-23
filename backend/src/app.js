@@ -74,19 +74,14 @@ app.use(
  * ===============================================
  */
 
-app.use(
-  express.json({
-    limit: "16kb",
-  }),
-);
-
-app.use(
+const bodyParsers = [
+  express.json({ limit: "16kb" }),
   express.urlencoded({
     extended: true,
     limit: "16kb",
     parameterLimit: 100,
   }),
-);
+];
 
 app.use(cookieParser());
 
@@ -173,13 +168,12 @@ import employeeRouter from "#src/modules/employees/routes/employee.routes";
 import holidayRoutes from "#src/modules/holidays/routes/holiday.routes";
 import attendanceRoutes from "#src/modules/attendance/routes/attendance.routes";
 
-
-// Future module integrations:
-//
-app.use("/api/v1/auth", authRouter);
-app.use("/api/v1/employees", employeeRouter);
-app.use("/api/v1/holidays", holidayRoutes);
+app.use("/api/v1/auth", bodyParsers, authRouter);
+app.use("/api/v1/employees", bodyParsers, employeeRouter);
+app.use("/api/v1/holidays", bodyParsers, holidayRoutes);
+// Attendance authorizes requests before parsing its own JSON.
 app.use("/api/v1/attendance", attendanceRoutes);
+
 // app.use("/api/v1/users", userRouter);
 // app.use("/api/v1/leaves", leaveRouter);
 

@@ -1,4 +1,7 @@
-import { getOrganizationDate, presentHoliday } from "../src/employee/holidays/holidayDates.js";
+import {
+  getOrganizationDate,
+  presentHoliday,
+} from "../src/employee/holidays/holidayDates.js";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h } from "react";
@@ -64,29 +67,48 @@ test("directory cards show professional identity only and support multiple roles
     "@/employee/employees/components/employeeComponent.index.js",
   );
   const employee = {
-    firstName: "Ana Maria", lastName: "Van Roy", designation: null,
+    firstName: "Ana Maria",
+    lastName: "Van Roy",
+    designation: null,
     roles: ["EMPLOYEE", "HR_ADMIN", "SUPER_ADMIN"],
-    email: "ana@example.com", bio: "Test biography", address: "Private address",
+    email: "ana@example.com",
+    bio: "Test biography",
+    address: "Private address",
   };
   const card = renderToStaticMarkup(h(EmployeeIdentity, { employee }));
-  for (const text of ["AV", "Ana Maria Van Roy", "Not provided", "Employee", "HR Admin", "Super Admin"]) {
+  for (const text of [
+    "AV",
+    "Ana Maria Van Roy",
+    "Not provided",
+    "Employee",
+    "HR Admin",
+    "Super Admin",
+  ]) {
     assert.ok(card.includes(text));
   }
   assert.doesNotMatch(card, /ana@example|Test biography|Private address/);
-  const dialog = renderToStaticMarkup(h(EmployeeDialog, { employee, details: employee }));
+  const dialog = renderToStaticMarkup(
+    h(EmployeeDialog, { employee, details: employee }),
+  );
   assert.match(dialog, /ana@example.com/);
   assert.match(dialog, /Test biography/);
   assert.doesNotMatch(dialog, /Private address/);
-  assert.doesNotThrow(() => renderToStaticMarkup(h(EmployeeIdentity, { employee: { roles: null } })));
+  assert.doesNotThrow(() =>
+    renderToStaticMarkup(h(EmployeeIdentity, { employee: { roles: null } })),
+  );
 });
 
 test("directory ranges use returned count and hide unnecessary controls", async () => {
   const { EmployeePagination } = await vite.ssrLoadModule(
     "@/employee/employees/components/employeeComponent.index.js",
   );
-  const render = (page, count, totalPages, totalEmployees) => renderToStaticMarkup(
-    h(EmployeePagination, { count, pagination: { page, limit: 20, totalPages, totalEmployees } }),
-  );
+  const render = (page, count, totalPages, totalEmployees) =>
+    renderToStaticMarkup(
+      h(EmployeePagination, {
+        count,
+        pagination: { page, limit: 20, totalPages, totalEmployees },
+      }),
+    );
   assert.equal(render(1, 0, 0, 0), "");
   assert.doesNotMatch(render(1, 2, 1, 2), /Next|Previous/);
   const last = render(3, 17, 3, 57);
@@ -105,10 +127,17 @@ test("directory service forwards trimmed search, page and cancellation to the sh
     calls.push({ url, ...config });
     return { data: { data: "result" } };
   });
-  assert.equal(await getEmployees({ search: "  Ana V  ", page: 2 }, { signal }), "result");
+  assert.equal(
+    await getEmployees({ search: "  Ana V  ", page: 2 }, { signal }),
+    "result",
+  );
   assert.equal(await getEmployeeById("abc", { signal }), "result");
   assert.deepEqual(calls, [
-    { url: "/employees/directory", params: { search: "Ana V", page: 2, limit: 20 }, signal },
+    {
+      url: "/employees/directory",
+      params: { search: "Ana V", page: 2, limit: 20 },
+      signal,
+    },
     { url: "/employees/directory/abc", signal },
   ]);
 });
@@ -129,15 +158,21 @@ test("leave history and request creation use separate permissions", () => {
 });
 
 test("leave dates are inclusive and pending requests do not mark attendance", async () => {
-  const { leaveDays } = await vite.ssrLoadModule("@/employee/leaves/utils/leaveRequests.js");
-  const { buildMonth } = await vite.ssrLoadModule("@/employee/attendance/utils/calendar.js");
+  const { leaveDays } = await vite.ssrLoadModule(
+    "@/employee/leaves/utils/leaveRequests.js",
+  );
+  const { buildMonth } = await vite.ssrLoadModule(
+    "@/employee/attendance/utils/calendar.js",
+  );
   const date = "2026-12-21";
   assert.equal(leaveDays(date, date), 1);
   assert.equal(leaveDays("2026-12-31", "2027-01-02"), 3);
   assert.ok(leaveDays("2026-12-22", date) < 1);
   const request = { fromDate: date, toDate: date, status: "Pending" };
-  const status = () => buildMonth(new Date(2026, 11, 1), date, {}, [request])
-    .find((cell) => cell?.iso === date).status;
+  const status = () =>
+    buildMonth(new Date(2026, 11, 1), date, {}, [request]).find(
+      (cell) => cell?.iso === date,
+    ).status;
   assert.equal(status(), "Pending");
   request.status = "Approved";
   assert.equal(status(), "Leave");
@@ -150,7 +185,13 @@ test("profile shows authenticated initials and respects read and update permissi
     email: "anita@example.com",
     roles: ["EMPLOYEE", "HR_ADMIN"],
     permissions: [PERMISSIONS.DASHBOARD_READ_OWN],
-    employee: { firstName: "Anita", lastName: "Sharma", initials: "AS", employeeCode: "EMP001", designation: "Software Developer" },
+    employee: {
+      firstName: "Anita",
+      lastName: "Sharma",
+      initials: "AS",
+      employeeCode: "EMP001",
+      designation: "Software Developer",
+    },
   };
   assert.doesNotMatch(dashboard(null, false, path), /My Profile/);
   assert.match(dashboard(user, false, path), /Access denied/);
@@ -164,9 +205,13 @@ test("profile shows authenticated initials and respects read and update permissi
     "@/employee/profile/components/profileComponent.index.js",
   );
   const profile = { ...user.employee, email: user.email, roles: user.roles };
-  const details = () => renderToStaticMarkup(h(ProfileDetails, {
-    details: profile, canEdit: hasPermission(user, PERMISSIONS.PROFILE_UPDATE_OWN),
-  }));
+  const details = () =>
+    renderToStaticMarkup(
+      h(ProfileDetails, {
+        details: profile,
+        canEdit: hasPermission(user, PERMISSIONS.PROFILE_UPDATE_OWN),
+      }),
+    );
   const html = renderToStaticMarkup(h(ProfileSummary, { profile })) + details();
   assert.match(html, /Not provided/);
   assert.match(html, />AS<\/span>/);
@@ -175,8 +220,22 @@ test("profile shows authenticated initials and respects read and update permissi
   assert.match(html, /Designation.*Software Developer/s);
   assert.doesNotMatch(html, />Roles</);
   assert.match(html, /HR Admin/);
-  assert.match(loading, /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s);
-  for (const label of ["First Name", "Last Name", "Contact Name", "Relationship", "Contact Number", "Date of Birth", "Phone Number", "Emergency Contact", "Bio", "Current Residential Address"]) {
+  assert.match(
+    loading,
+    /<button[^>]*disabled[^>]*aria-describedby="password-status"[^>]*>.*?Change Password<\/button>/s,
+  );
+  for (const label of [
+    "First Name",
+    "Last Name",
+    "Contact Name",
+    "Relationship",
+    "Contact Number",
+    "Date of Birth",
+    "Phone Number",
+    "Emergency Contact",
+    "Bio",
+    "Current Residential Address",
+  ]) {
     assert.ok(html.includes(label));
   }
   assert.doesNotMatch(html, /Edit Profile|<img|type="file"/);
@@ -186,7 +245,13 @@ test("profile shows authenticated initials and respects read and update permissi
 
 test("holiday navigation and direct access require dedicated permission", () => {
   const path = "/employee/holidays";
-  const user = { id: "test", permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.ATTENDANCE_READ_OWN] };
+  const user = {
+    id: "test",
+    permissions: [
+      PERMISSIONS.DASHBOARD_READ_OWN,
+      PERMISSIONS.ATTENDANCE_READ_OWN,
+    ],
+  };
   assert.doesNotMatch(dashboard(null, false, path), /Annual Holiday Calendar/);
   const denied = dashboard(user, false, path);
   assert.match(denied, /Access denied/);
@@ -195,14 +260,24 @@ test("holiday navigation and direct access require dedicated permission", () => 
   assert.match(dashboard(user), /href="\/employee\/holidays"/);
   assert.match(dashboard(user, false, "/employee/attendance"), /All 2026/);
   const html = dashboard(user, false, path);
-  assert.ok(html.includes(getOrganizationDate().slice(0, 4) + " Annual Holiday Calendar"));
+  assert.ok(
+    html.includes(
+      getOrganizationDate().slice(0, 4) + " Annual Holiday Calendar",
+    ),
+  );
   assert.match(html, /Loading holidays/);
   assert.doesNotMatch(html, /Total Holidays|No holidays|<tbody/);
 });
 
 test("organization year changes at Kolkata midnight", () => {
-  assert.equal(getOrganizationDate(new Date("2026-12-31T18:29:59.999Z")), "2026-12-31");
-  assert.equal(getOrganizationDate(new Date("2026-12-31T18:30:00Z")), "2027-01-01");
+  assert.equal(
+    getOrganizationDate(new Date("2026-12-31T18:29:59.999Z")),
+    "2026-12-31",
+  );
+  assert.equal(
+    getOrganizationDate(new Date("2026-12-31T18:30:00Z")),
+    "2027-01-01",
+  );
 });
 
 test("date-only formatting preserves weekday and counts today as upcoming", () => {
@@ -212,36 +287,69 @@ test("date-only formatting preserves weekday and counts today as upcoming", () =
   assert.equal(row.day, "Thursday");
   assert.equal(row.type, "COMPANY");
   assert.equal(row.status, "Upcoming");
-  assert.equal(presentHoliday({ date: "2023-12-31" }, today).status, "Completed");
-  assert.equal(presentHoliday({ date: "2025-01-01" }, today).status, "Upcoming");
+  assert.equal(
+    presentHoliday({ date: "2023-12-31" }, today).status,
+    "Completed",
+  );
+  assert.equal(
+    presentHoliday({ date: "2025-01-01" }, today).status,
+    "Upcoming",
+  );
 });
 
 test("annual summary counts all rows and table safely renders type labels", async () => {
   const { HolidayTable, HolidaySummary } = await vite.ssrLoadModule(
     "@/employee/holidays/components/holidayComponent.index.js",
   );
-  const holidays = ["NATIONAL", "FESTIVAL", "COMPANY", "UNKNOWN"].map((type, i) =>
-    presentHoliday({ id: type, type, date: "2030-01-0" + (i + 1), name: type,
-      description: i ? null : "<test>" }, "2030-01-02"),
+  const holidays = ["NATIONAL", "FESTIVAL", "COMPANY", "UNKNOWN"].map(
+    (type, i) =>
+      presentHoliday(
+        {
+          id: type,
+          type,
+          date: "2030-01-0" + (i + 1),
+          name: type,
+          description: i ? null : "<test>",
+        },
+        "2030-01-02",
+      ),
   );
-  const render = (component, rows) => renderToStaticMarkup(h(component, { holidays: rows, year: 2030 }));
-  const counts = (rows) => [...render(HolidaySummary, rows).matchAll(/>(\d+)<\/p>/g)].map((m) => Number(m[1]));
+  const render = (component, rows) =>
+    renderToStaticMarkup(h(component, { holidays: rows, year: 2030 }));
+  const counts = (rows) =>
+    [...render(HolidaySummary, rows).matchAll(/>(\d+)<\/p>/g)].map((m) =>
+      Number(m[1]),
+    );
   assert.deepEqual(counts([]), [0, 0, 0]);
   assert.deepEqual(counts(holidays), [4, 3, 1]);
+  assert.match(render(HolidaySummary, holidays), /Total Holidays \(2030\)/);
   const html = render(HolidayTable, holidays);
-  assert.match(html, /National Holiday.*Festival Holiday.*Company Holiday.*Other/s);
+  assert.match(html, /holidays in 2030/);
+  assert.match(
+    html,
+    /National Holiday.*Festival Holiday.*Company Holiday.*Other/s,
+  );
   assert.match(html, /&lt;test&gt;/);
   assert.doesNotMatch(html, />null<|>undefined</);
 });
 
 test("holiday service uses shared client and forwards year, signal and failures", async (t) => {
-  const { getHolidays } = await vite.ssrLoadModule("@/employee/holidays/services/holidayService.js");
+  const { getHolidays } = await vite.ssrLoadModule(
+    "@/employee/holidays/services/holidayService.js",
+  );
   const { signal } = new AbortController();
   const result = { year: 2030, holidays: [] };
-  const get = t.mock.method(api, "get", async () => ({ data: { data: result } }));
+  const get = t.mock.method(api, "get", async () => ({
+    data: { data: result },
+  }));
   assert.equal(await getHolidays(2030, { signal }), result);
-  assert.deepEqual(get.mock.calls[0].arguments, ["/holidays", { params: { year: 2030 }, signal }]);
-  get.mock.mockImplementation(async () => { throw new Error("offline"); });
+  assert.deepEqual(get.mock.calls[0].arguments, [
+    "/holidays",
+    { params: { year: 2030 }, signal },
+  ]);
+  get.mock.mockImplementation(async () => {
+    throw new Error("offline");
+  });
   await assert.rejects(getHolidays(2030), /offline/);
 });
 
@@ -466,16 +574,30 @@ test("login and session restoration expose the same employee initials", async (t
 
   const login = await service.login({});
   const restored = await service.getMe();
-  assert.deepEqual(login.user.employee, { ...employee, initials: "AS", designation: null });
+  assert.deepEqual(login.user.employee, {
+    ...employee,
+    initials: "AS",
+    designation: null,
+  });
   assert.deepEqual(restored.user, login.user);
 });
 
 test("profile patches contain only changed editable fields and complete contacts", async () => {
-  const { prepareUpdates } = await vite.ssrLoadModule("@/employee/profile/profileFields.js");
+  const { prepareUpdates } = await vite.ssrLoadModule(
+    "@/employee/profile/profileFields.js",
+  );
   const profile = {
-    firstName: "Ana", lastName: "Van Roy", dateOfBirth: "2000-02-29",
-    phoneNumber: "+12345678901", bio: "Hello", address: "One\nTwo",
-    emergencyContact: { name: "Chris", relationship: "Friend", phoneNumber: "0123456789" },
+    firstName: "Ana",
+    lastName: "Van Roy",
+    dateOfBirth: "2000-02-29",
+    phoneNumber: "+12345678901",
+    bio: "Hello",
+    address: "One\nTwo",
+    emergencyContact: {
+      name: "Chris",
+      relationship: "Friend",
+      phoneNumber: "0123456789",
+    },
   };
   const draft = new FormData();
   for (const [key, value] of Object.entries(profile)) {
@@ -484,7 +606,14 @@ test("profile patches contain only changed editable fields and complete contacts
   for (const [key, value] of Object.entries(profile.emergencyContact)) {
     draft.set("emergencyContact." + key, value);
   }
-  for (const key of ["id", "userId", "employeeCode", "email", "roles", "designation"]) {
+  for (const key of [
+    "id",
+    "userId",
+    "employeeCode",
+    "email",
+    "roles",
+    "designation",
+  ]) {
     draft.set(key, "ignored");
   }
   const prepare = () => prepareUpdates(profile, draft);
@@ -498,19 +627,39 @@ test("profile patches contain only changed editable fields and complete contacts
   });
   draft.set("emergencyContact.name", "");
   assert.ok(prepare().errors["emergencyContact.name"]);
-  for (const key of ["emergencyContact.relationship", "emergencyContact.phoneNumber", "bio", "address"]) {
+  for (const key of [
+    "emergencyContact.relationship",
+    "emergencyContact.phoneNumber",
+    "bio",
+    "address",
+  ]) {
     draft.set(key, " ");
   }
-  assert.deepEqual(prepare(), { errors: {}, updates: { bio: null, address: null, emergencyContact: null } });
+  assert.deepEqual(prepare(), {
+    errors: {},
+    updates: { bio: null, address: null, emergencyContact: null },
+  });
   for (const date of ["", "2023-02-29", "9999-01-01", "0000-01-01"]) {
     draft.set("dateOfBirth", date);
     assert.ok(prepare().errors.dateOfBirth);
   }
-  for (const phone of ["", "123456789", "1234567890a", "123-4567890", "1234567890123456"]) {
+  for (const phone of [
+    "",
+    "123456789",
+    "1234567890a",
+    "123-4567890",
+    "1234567890123456",
+  ]) {
     draft.set("phoneNumber", phone);
     assert.ok(prepare().errors.phoneNumber);
   }
-  for (const [key, limit] of [["firstName", 100], ["lastName", 100], ["bio", 500], ["address", 500], ["emergencyContact.relationship", 50]]) {
+  for (const [key, limit] of [
+    ["firstName", 100],
+    ["lastName", 100],
+    ["bio", 500],
+    ["address", 500],
+    ["emergencyContact.relationship", 50],
+  ]) {
     draft.set(key, "a".repeat(limit + 1));
     assert.ok(prepare().errors[key]);
   }

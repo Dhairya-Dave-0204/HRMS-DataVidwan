@@ -24,10 +24,17 @@ import {
 
 export default function Attendance() {
   const { user, isAuthenticated, isLoading } = useAuth();
-  if (isLoading || !isAuthenticated || !user?.id ||
-      !hasPermission(user, PERMISSIONS.ATTENDANCE_READ_OWN)) return null;
+  if (
+    isLoading ||
+    !isAuthenticated ||
+    !user?.id ||
+    !hasPermission(user, PERMISSIONS.ATTENDANCE_READ_OWN)
+  )
+    return null;
   const canCreate = hasPermission(user, PERMISSIONS.ATTENDANCE_CREATE_OWN);
-  return <EmployeeAttendance key={user.id + ":" + canCreate} canCreate={canCreate} />;
+  return (
+    <EmployeeAttendance key={user.id + ":" + canCreate} canCreate={canCreate} />
+  );
 }
 
 function EmployeeAttendance({ canCreate }) {
@@ -41,7 +48,7 @@ function EmployeeAttendance({ canCreate }) {
   const day = calendar.find((entry) => entry.date === selected);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto space-y-6 max-w-7xl">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -55,7 +62,7 @@ function EmployeeAttendance({ canCreate }) {
 
         <Link
           to="/employee/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border rounded-xl cursor-pointer bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border cursor-pointer rounded-xl bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
         >
           <ArrowLeft size={16} />
           <span>Back to Dashboard</span>
@@ -84,7 +91,11 @@ function EmployeeAttendance({ canCreate }) {
               onChange={(tasks) => updateTasks(selected, tasks)}
             />
           </DayDetails>
-          <UpcomingHolidays calendar={calendar} available={Boolean(history.data)} onSelect={history.select} />
+          <UpcomingHolidays
+            calendar={calendar}
+            available={Boolean(history.data)}
+            onSelect={history.select}
+          />
         </div>
       </div>
     </div>

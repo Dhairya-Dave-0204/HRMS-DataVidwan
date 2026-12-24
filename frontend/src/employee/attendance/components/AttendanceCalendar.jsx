@@ -4,18 +4,24 @@ import {
   ChevronRight,
   ListTodo,
 } from "lucide-react";
+
 import { WEEKDAYS, statuses } from "@/employee/attendance/data/attendance";
 import { adjacentMonth } from "@/employee/attendance/utils/calendar";
 
 export default function AttendanceCalendar({
-  calendarDays, loading, error, retry,
+  calendarDays,
+  loading,
+  error,
+  retry,
   selectedIso,
   tasksByDate,
   onSelect,
   today,
 }) {
   const monthLabel = new Date(selectedIso).toLocaleDateString(undefined, {
-    month: "long", year: "numeric", timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
   });
   const previous = adjacentMonth(selectedIso, -1);
   const next = adjacentMonth(selectedIso, 1);
@@ -62,7 +68,10 @@ export default function AttendanceCalendar({
       {loading && <p role="status">Loading monthly history...</p>}
       {error && (
         <p role="alert" className="text-sm text-error">
-          {error} <button type="button" className="underline" onClick={retry}>Retry history</button>
+          {error}{" "}
+          <button type="button" className="underline" onClick={retry}>
+            Retry history
+          </button>
         </p>
       )}
       {/* Weekday Headers */}
@@ -78,7 +87,7 @@ export default function AttendanceCalendar({
       </div>
 
       {/* Calendar Cells */}
-      <div className="grid grid-cols-7 content-start gap-2 min-w-140 min-h-96">
+      <div className="grid content-start grid-cols-7 gap-2 min-w-140 min-h-96">
         {calendarDays.map((cell, index) => {
           if (!cell) {
             return (
@@ -97,7 +106,9 @@ export default function AttendanceCalendar({
           return (
             <button
               key={cell.date}
-              title={[cell.date, label, cell.holiday?.name].filter(Boolean).join(" - ")}
+              title={[cell.date, label, cell.holiday?.name]
+                .filter(Boolean)
+                .join(" - ")}
               aria-current={cell.date === today ? "date" : undefined}
               aria-pressed={isSelected}
               type="button"
@@ -113,7 +124,9 @@ export default function AttendanceCalendar({
               }`}
             >
               <div className="flex flex-wrap items-center justify-between w-full gap-1">
-                <span className="text-xs font-bold">{Number(cell.date.slice(-2))}</span>
+                <span className="text-xs font-bold">
+                  {Number(cell.date.slice(-2))}
+                </span>
                 {cell.date === today && (
                   <span className="px-1.5 py-0.2 text-[10px] font-bold text-white rounded bg-secondary">
                     Today
@@ -125,7 +138,9 @@ export default function AttendanceCalendar({
                 <span className="block text-[11px] font-semibold truncate">
                   {label}
                 </span>
-                {cell.attendance?.isLate && <span className="block text-[10px]">Late</span>}
+                {cell.attendance?.isLate && (
+                  <span className="block text-[10px]">Late</span>
+                )}
 
                 {cellTasks.length > 0 && (
                   <span
@@ -151,7 +166,9 @@ export default function AttendanceCalendar({
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 pt-3 text-xs border-t border-border text-text-secondary">
         {Object.entries(statuses).map(([key, [label, style]]) => (
-          <span key={key} className={"rounded border px-2 py-1 " + style}>{label}</span>
+          <span key={key} className={"rounded border px-2 py-1 " + style}>
+            {label}
+          </span>
         ))}
       </div>
     </section>

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, LogIn, LogOut, X } from "lucide-react";
 import { statuses } from "@/employee/attendance/data/attendance";
-import { clockTime, duration, elapsed, serverNow } from "@/employee/attendance/utils/calendar";
+import {
+  clockTime,
+  duration,
+  elapsed,
+  serverNow,
+} from "@/employee/attendance/utils/calendar";
 
 const reasons = {
   ATTENDANCE_NOT_CONFIGURED: "Attendance is not configured for your account.",
@@ -29,7 +34,10 @@ export default function ClockControls({ clock }) {
 
   function requestClockOut() {
     const local = new Date(serverNow(data)).toLocaleTimeString("en-GB", {
-      timeZone: data.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      timeZone: data.timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
     });
     if (local < data.policy?.expectedClockOut) dialog.current.showModal();
     else submit("out");
@@ -41,22 +49,35 @@ export default function ClockControls({ clock }) {
       {loading && <p role="status">Checking attendance...</p>}
       {error && (
         <p role="alert" className="text-error">
-          {error} <button type="button" className="underline" onClick={retry}>Retry today</button>
+          {error}{" "}
+          <button type="button" className="underline" onClick={retry}>
+            Retry today
+          </button>
         </p>
       )}
       {data && (
         <>
-          <p>{reasons[data.unavailableReason] ?? (record ? "" : "Not clocked in")}</p>
+          <p>
+            {reasons[data.unavailableReason] ??
+              (record ? "" : "Not clocked in")}
+          </p>
           {record && (
             <>
-              <p>{statuses[record.classification ?? data.status][0]}
+              <p>
+                {statuses[record.classification ?? data.status][0]}
                 {record.isLate && " (Late arrival)"}
               </p>
-              <p>In {clockTime(record.clockInAt)} / Out {clockTime(record.clockOutAt)} IST</p>
+              <p>
+                In {clockTime(record.clockInAt)} / Out{" "}
+                {clockTime(record.clockOutAt)} IST
+              </p>
               <p className="font-bold tabular-nums text-text-primary">
-                Working time {data.status === "CLOCKED_IN"
-                  ? <LiveDuration key={data.serverTime} data={data} />
-                  : duration(record.workingDurationSeconds)}
+                Working time{" "}
+                {data.status === "CLOCKED_IN" ? (
+                  <LiveDuration key={data.serverTime} data={data} />
+                ) : (
+                  duration(record.workingDurationSeconds)
+                )}
               </p>
             </>
           )}
@@ -71,9 +92,7 @@ export default function ClockControls({ clock }) {
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white transition-all duration-200 rounded-xl shadow-sm bg-secondary hover:bg-secondary-hover hover:shadow-md active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-secondary disabled:hover:shadow-sm disabled:active:scale-100"
           >
             <LogIn size={15} />
-            <span>
-              {pending === "in" ? "Clocking in..." : "Clock In"}
-            </span>
+            <span>{pending === "in" ? "Clocking in..." : "Clock In"}</span>
           </button>
 
           <button
@@ -83,12 +102,9 @@ export default function ClockControls({ clock }) {
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white transition-all duration-200 rounded-xl shadow-sm bg-warning hover:opacity-95 hover:shadow-md active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:opacity-45 disabled:hover:shadow-sm disabled:active:scale-100"
           >
             <LogOut size={15} />
-            <span>
-              {pending === "out" ? "Clocking out..." : "Clock Out"}
-            </span>
+            <span>{pending === "out" ? "Clocking out..." : "Clock Out"}</span>
           </button>
         </div>
-
       )}
       {canCreate && canClockOut && (
         <dialog
@@ -126,9 +142,8 @@ export default function ClockControls({ clock }) {
             </div>
 
             <p className="text-sm text-text-secondary">
-              You are clocking out early.
-              Clock Out can only be done once per day. Are you sure you want to
-              confirm Clock Out now?
+              You are clocking out early. Clock Out can only be done once per
+              day. Are you sure you want to confirm Clock Out now?
             </p>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">

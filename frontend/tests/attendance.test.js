@@ -11,40 +11,67 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const load = (file) => vite.ssrLoadModule("@/employee/attendance/" + file);
-const { default: api } = await vite.ssrLoadModule("@/core/services/apiClient.js");
+const { default: api } = await vite.ssrLoadModule(
+  "@/core/services/apiClient.js",
+);
 const service = await load("services/attendanceService.js");
 const {
-  adjacentMonth, duration, clockTime, elapsed, buildMonth, todaySnapshot, validateHistory,
+  adjacentMonth,
+  duration,
+  clockTime,
+  elapsed,
+  millisecondsToMidnight,
+  buildMonth,
+  todaySnapshot,
+  validateHistory,
 } = await load("utils/calendar.js");
-const { getOrganizationDate } = await vite.ssrLoadModule("@/employee/holidays/holidayDates.js");
+const { getOrganizationDate } = await vite.ssrLoadModule(
+  "@/employee/holidays/holidayDates.js",
+);
 const { ClockControls, AttendanceCalendar, AttendanceSummary, DayDetails } =
   await load("components/attendanceComponent.index.js");
 
 for (const [name, path, method] of [
-  ["getTodayAttendance", "today", "get"], ["getAttendanceHistory", "history", "get"],
-  ["clockIn", "clock-in", "post"], ["clockOut", "clock-out", "post"],
+  ["getTodayAttendance", "today", "get"],
+  ["getAttendanceHistory", "history", "get"],
+  ["clockIn", "clock-in", "post"],
+  ["clockOut", "clock-out", "post"],
 ]) {
-  test("service " + path + " uses shared client and allowed parameters only", async () => {
-    const { signal } = new AbortController();
-    const options = { year: 2028, month: 2, employeeId: "ignored", signal };
-    api.defaults.adapter = async (request) => {
-      assert.equal(request.method, method);
-      assert.equal(request.url, "/attendance/" + path);
-      assert.equal(request.data, undefined);
-      assert.equal(request.headers.get("Authorization"), undefined);
-      if (method === "get") assert.equal(request.signal, signal);
-      assert.deepEqual(request.params, path === "history" ? { year: 2028, month: 2 } : undefined);
-      return { data: { data: "result" } };
-    };
-    assert.equal(await service[name](options, { signal }), "result");
-    api.defaults.adapter = async () => { throw new Error("offline"); };
-    await assert.rejects(service[name](), /offline/);
-  });
+  test(
+    "service " + path + " uses shared client and allowed parameters only",
+    async () => {
+      const { signal } = new AbortController();
+      const options = { year: 2028, month: 2, employeeId: "ignored", signal };
+      api.defaults.adapter = async (request) => {
+        assert.equal(request.method, method);
+        assert.equal(request.url, "/attendance/" + path);
+        assert.equal(request.data, undefined);
+        assert.equal(request.headers.get("Authorization"), undefined);
+        if (method === "get") assert.equal(request.signal, signal);
+        assert.deepEqual(
+          request.params,
+          path === "history" ? { year: 2028, month: 2 } : undefined,
+        );
+        return { data: { data: "result" } };
+      };
+      assert.equal(await service[name](options, { signal }), "result");
+      api.defaults.adapter = async () => {
+        throw new Error("offline");
+      };
+      await assert.rejects(service[name](), /offline/);
+    },
+  );
 }
 
 test("Kolkata clock and midnight are independent of browser timezone", () => {
-  assert.equal(getOrganizationDate(new Date("2026-12-31T18:29:59.999Z")), "2026-12-31");
-  assert.equal(getOrganizationDate(new Date("2026-12-31T18:30:00Z")), "2027-01-01");
+  assert.equal(
+    getOrganizationDate(new Date("2026-12-31T18:29:59.999Z")),
+    "2026-12-31",
+  );
+  assert.equal(
+    getOrganizationDate(new Date("2026-12-31T18:30:00Z")),
+    "2027-01-01",
+  );
   assert.match(clockTime("2026-12-23T04:30:00Z"), /10:00/);
 });
 
@@ -57,25 +84,46 @@ test("month navigation handles year rollover and limits", () => {
 
 test("duration retains zero, seconds and totals beyond one day", () => {
   assert.notEqual(duration(null), duration(0));
-  assert.deepEqual([0, 10800, 25200, 26124, 180000].map(duration),
-    ["00:00:00", "03:00:00", "07:00:00", "07:15:24", "50:00:00"]);
+  assert.deepEqual([0, 10800, 25200, 26124, 180000].map(duration), [
+    "00:00:00",
+    "03:00:00",
+    "07:00:00",
+    "07:15:24",
+    "50:00:00",
+  ]);
 });
 
 const today = {
-  date: "2026-12-23", timezone: "Asia/Kolkata", dayType: "WORKING_DAY",
-  serverTime: "2026-12-23T05:00:00Z", status: "NOT_CLOCKED_IN",
-  canClockIn: true, canClockOut: false, isEligible: true, attendance: null,
+  date: "2026-12-23",
+  timezone: "Asia/Kolkata",
+  dayType: "WORKING_DAY",
+  serverTime: "2026-12-23T05:00:00Z",
+  status: "NOT_CLOCKED_IN",
+  canClockIn: true,
+  canClockOut: false,
+  isEligible: true,
+  attendance: null,
 };
 const active = {
-  ...today, status: "CLOCKED_IN", canClockIn: false, canClockOut: true,
+  ...today,
+  status: "CLOCKED_IN",
+  canClockIn: false,
+  canClockOut: true,
   attendance: {
-    id: "a", clockInAt: "2026-12-23T04:59:00Z", clockOutAt: null,
-    isLate: true, classification: null, workingDurationSeconds: null,
+    id: "a",
+    clockInAt: "2026-12-23T04:59:00Z",
+    clockOutAt: null,
+    isLate: true,
+    classification: null,
+    workingDurationSeconds: null,
   },
 };
-const controls = (data, options) => render(h(ClockControls, {
-  clock: { data, canCreate: true, ...options },
-}));
+const controls = (data, options) =>
+  render(
+    h(ClockControls, {
+      clock: { data, canCreate: true, ...options },
+    }),
+  );
 
 test("restored active timer advances from server reference without drift", () => {
   const snapshot = todaySnapshot(active);
@@ -89,19 +137,28 @@ test("restored active timer advances from server reference without drift", () =>
 
 test("unavailable, pending and loading controls cannot submit", () => {
   for (const html of [
-    controls(null, { loading: true }), controls(today, { pending: "in" }),
-    controls(null, { error: "Unavailable" }), controls(active, { pending: "out" }),
-  ]) assert.equal(html.match(/disabled=""/g)?.length, 2);
+    controls(null, { loading: true }),
+    controls(today, { pending: "in" }),
+    controls(null, { error: "Unavailable" }),
+    controls(active, { pending: "out" }),
+  ])
+    assert.equal(html.match(/disabled=""/g)?.length, 2);
   assert.equal(controls(today).match(/disabled=""/g)?.length, 1);
   assert.throws(() => todaySnapshot({ ...active, attendance: null }));
 });
 
 for (const [reason, label] of [
-  ["HOLIDAY", "Holiday"], ["WEEKLY_OFF", "Weekly Off"],
-  ["ELIGIBILITY_NOT_STARTED", "eligibility"], ["ATTENDANCE_NOT_CONFIGURED", "configured"],
+  ["HOLIDAY", "Holiday"],
+  ["WEEKLY_OFF", "Weekly Off"],
+  ["ELIGIBILITY_NOT_STARTED", "eligibility"],
+  ["ATTENDANCE_NOT_CONFIGURED", "configured"],
 ]) {
   test("today explains " + reason, () => {
-    const html = controls({ ...today, canClockIn: false, unavailableReason: reason });
+    const html = controls({
+      ...today,
+      canClockIn: false,
+      unavailableReason: reason,
+    });
     assert.ok(html.includes(label));
     assert.equal(html.match(/disabled=""/g).length, 2);
   });
@@ -109,9 +166,15 @@ for (const [reason, label] of [
 
 test("completed zero duration and stored classification are preserved", () => {
   const completed = todaySnapshot({
-    ...active, status: "COMPLETED", canClockOut: false,
-    attendance: { ...active.attendance, clockOutAt: active.attendance.clockInAt,
-      classification: "INSUFFICIENT_HOURS", workingDurationSeconds: 0 },
+    ...active,
+    status: "COMPLETED",
+    canClockOut: false,
+    attendance: {
+      ...active.attendance,
+      clockOutAt: active.attendance.clockInAt,
+      classification: "INSUFFICIENT_HOURS",
+      workingDurationSeconds: 0,
+    },
   });
   const html = controls(completed);
   assert.match(html, /00:00:00/);
@@ -120,16 +183,34 @@ test("completed zero duration and stored classification are preserved", () => {
 });
 
 const statistics = {
-  totalDays: 29, workingDays: 0, presentDays: 0, halfDays: 0, absentDays: 0,
-  insufficientHoursDays: 0, incompleteDays: 0, activeDays: 0, lateArrivals: 0,
-  holidays: 0, weeklyOffs: 0, pendingWorkingDays: 0, notEligibleDays: 29,
+  totalDays: 29,
+  workingDays: 0,
+  presentDays: 0,
+  halfDays: 0,
+  absentDays: 0,
+  insufficientHoursDays: 0,
+  incompleteDays: 0,
+  activeDays: 0,
+  lateArrivals: 0,
+  holidays: 0,
+  weeklyOffs: 0,
+  pendingWorkingDays: 0,
+  notEligibleDays: 29,
   totalWorkingDurationSeconds: 0,
 };
 const history = {
-  year: 2028, month: 2, today: today.date, serverTime: today.serverTime, statistics,
+  year: 2028,
+  month: 2,
+  today: today.date,
+  serverTime: today.serverTime,
+  statistics,
   calendar: Array.from({ length: 29 }, (_, i) => ({
-    date: "2028-02-" + String(i + 1).padStart(2, "0"), classification: "NOT_ELIGIBLE",
-    isEligible: false, attendance: null, holiday: null, dayType: "WORKING_DAY",
+    date: "2028-02-" + String(i + 1).padStart(2, "0"),
+    classification: "NOT_ELIGIBLE",
+    isEligible: false,
+    attendance: null,
+    holiday: null,
+    dayType: "WORKING_DAY",
   })),
 };
 
@@ -143,37 +224,81 @@ test("empty leap month renders every day and rejects mismatched or incomplete re
   const missingRecord = structuredClone(history);
   missingRecord.calendar[0].classification = "PRESENT";
   assert.throws(() => validateHistory(missingRecord, "2028-02"));
-  assert.throws(() => validateHistory({ ...history, statistics: {} }, "2028-02"));
+  assert.throws(() =>
+    validateHistory({ ...history, statistics: {} }, "2028-02"),
+  );
 });
 
 test("calendar cells display all ten server statuses without reclassification", () => {
-  const labels = ["Present", "Half Day", "Insufficient Hours", "Absent", "Clocked In",
-    "Incomplete", "Holiday", "Weekly Off", "Pending", "Not Eligible"];
+  const labels = [
+    "Present",
+    "Half Day",
+    "Insufficient Hours",
+    "Absent",
+    "Clocked In",
+    "Incomplete",
+    "Holiday",
+    "Weekly Off",
+    "Pending",
+    "Not Eligible",
+  ];
   const entries = labels.map((label, i) => ({
-    ...history.calendar[i], classification: label.toUpperCase().replaceAll(" ", "_"),
+    ...history.calendar[i],
+    classification: label.toUpperCase().replaceAll(" ", "_"),
   }));
-  const html = render(h(AttendanceCalendar, {
-    calendarDays: buildMonth(entries), selectedIso: entries[0].date, tasksByDate: {},
-  }));
-  labels.forEach((label, i) => assert.ok(html.includes(entries[i].date + " - " + label)));
+  const html = render(
+    h(AttendanceCalendar, {
+      calendarDays: buildMonth(entries),
+      selectedIso: entries[0].date,
+      tasksByDate: {},
+    }),
+  );
+  labels.forEach((label, i) =>
+    assert.ok(html.includes(entries[i].date + " - " + label)),
+  );
 });
 
 test("holiday metadata, stored classification and late flag coexist", () => {
   const day = {
-    ...history.calendar[0], dayType: "HOLIDAY", classification: "HALF_DAY",
+    ...history.calendar[0],
+    dayType: "HOLIDAY",
+    classification: "HALF_DAY",
     holiday: { name: "Festival day", type: "FESTIVAL" },
     attendance: { ...active.attendance, workingDurationSeconds: 25200 },
   };
   const html = render(h(DayDetails, { day, selected: day.date }));
-  for (const label of ["Festival day", "FESTIVAL", "Half Day", "Late arrival", "07:00:00"])
+  for (const label of [
+    "Festival day",
+    "FESTIVAL",
+    "Half Day",
+    "Late arrival",
+    "07:00:00",
+  ])
     assert.ok(html.includes(label));
 });
 
 test("monthly summary displays finalized API totals without weighting", () => {
-  const html = render(h(AttendanceSummary, {
-    stats: { ...statistics, presentDays: 13, totalWorkingDurationSeconds: 180000 },
-  }));
+  const html = render(
+    h(AttendanceSummary, {
+      stats: {
+        ...statistics,
+        presentDays: 13,
+        totalWorkingDurationSeconds: 180000,
+      },
+    }),
+  );
   assert.match(html, />13</);
   assert.match(html, /50:00:00/);
   assert.doesNotMatch(html, /Attendance Rate/);
+});
+
+test("a delayed rollover timer cannot extend the server day past Kolkata midnight", () => {
+  const snapshot = {
+    date: "2026-12-31",
+    serverTime: "2026-12-31T18:29:59.800Z",
+    receivedAt: 1000,
+  };
+  assert.equal(millisecondsToMidnight(snapshot, 1199), 1);
+  assert.equal(millisecondsToMidnight(snapshot, 1200), 0);
+  assert.equal(millisecondsToMidnight(snapshot, 1500), -300);
 });

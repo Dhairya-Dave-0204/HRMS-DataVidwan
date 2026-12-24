@@ -6,12 +6,12 @@ import { presentHoliday } from "@/employee/holidays/holidayDates";
 
 export default function UpcomingHolidays({ calendar, available, onSelect }) {
   const { user } = useAuth();
-  const holidays = calendar.filter((entry) => entry.holiday).map(({ date, holiday }) =>
-    presentHoliday({ ...holiday, date }, date),
-  );
+  const holidays = calendar
+    .filter((entry) => entry.holiday)
+    .map(({ date, holiday }) => presentHoliday({ ...holiday, date }, date));
 
   return (
-    <section className="p-5 border shadow-sm rounded-2xl bg-card border-border space-y-4">
+    <section className="p-5 space-y-4 border shadow-sm rounded-2xl bg-card border-border">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
         <div className="flex items-center gap-2">
           <PartyPopper size={18} className="text-secondary" />
@@ -35,7 +35,7 @@ export default function UpcomingHolidays({ calendar, available, onSelect }) {
             key={holiday.date}
             type="button"
             onClick={() => onSelect(holiday.date)}
-            className="flex items-center justify-between w-full p-3 text-left transition-all duration-150 border rounded-xl cursor-pointer bg-background border-border hover:border-secondary/60"
+            className="flex items-center justify-between w-full p-3 text-left transition-all duration-150 border cursor-pointer rounded-xl bg-background border-border hover:border-secondary/60"
           >
             <div className="min-w-0 wrap-anywhere">
               <p className="text-sm font-semibold text-text-primary">

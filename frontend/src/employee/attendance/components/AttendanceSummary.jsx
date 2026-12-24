@@ -16,7 +16,12 @@ export default function AttendanceSummary({ stats }) {
       PartyPopper,
       "bg-accent-background text-secondary",
     ],
-    ["Finalized Hours", duration(stats?.totalWorkingDurationSeconds), Clock, "bg-primary/10 text-primary"],
+    [
+      "Finalized Hours",
+      duration(stats?.totalWorkingDurationSeconds),
+      Clock,
+      "bg-primary/10 text-primary",
+    ],
   ];
 
   return (
@@ -27,7 +32,7 @@ export default function AttendanceSummary({ stats }) {
           className="flex items-center justify-between p-5 border shadow-sm rounded-2xl bg-card border-border"
         >
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+            <p className="text-xs font-semibold tracking-wide uppercase text-text-secondary">
               {title}
             </p>
             <p

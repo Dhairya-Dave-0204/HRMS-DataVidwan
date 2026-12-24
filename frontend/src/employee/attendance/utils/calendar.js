@@ -1,67 +1,113 @@
-import { HOLIDAYS_MAP } from "@/employee/holidays/data/holidays";
-import { LATE_DATES } from "@/employee/attendance/data/attendance";
+import { statuses } from "@/employee/attendance/data/attendance";
+import { getOrganizationDate } from "@/employee/holidays/holidayDates";
 
-export function toIsoDate(year, monthIndex, day) {
-  const m = String(monthIndex + 1).padStart(2, "0");
-  const d = String(day).padStart(2, "0");
-  return `${year}-${m}-${d}`;
+const time = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true,
+});
+const pad = (n) => String(n).padStart(2, "0");
+
+export function clockTime(timestamp) {
+  return timestamp ? time.format(new Date(timestamp)) : "\u2014";
 }
 
-export function buildMonth(date, today, workLog, leaves) {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const start = new Date(year, month, 1).getDay();
-  const length = new Date(year, month + 1, 0).getDate();
-  const days = Array(start).fill(null);
+export function duration(seconds) {
+  if (seconds == null) return "\u2014";
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(pad).join(":");
+}
 
-  for (let day = 1; day <= length; day++) {
-    const iso = toIsoDate(year, month, day);
-    const weekday = (start + day - 1) % 7;
-    const holiday = HOLIDAYS_MAP[iso];
-    const leave =
-      !holiday &&
-      leaves.findLast(
-        (item) =>
-          item?.status === "Approved" &&
-          item.fromDate <= iso &&
-          iso <= item.toDate,
-      );
-    const cell = {
-      day,
-      iso,
-      holiday,
-      leave,
-      isToday: iso === today,
-      status: "Upcoming",
-      checkIn: "—",
-      checkOut: "—",
-    };
+export function serverNow(data, now = performance.now()) {
+  return Date.parse(data.serverTime) + now - data.receivedAt;
+}
 
-    if (holiday) cell.status = "Holiday";
-    else if (leave) cell.status = "Leave";
-    else if (weekday === 0 || weekday === 6) cell.status = "Weekend";
-    else if (cell.isToday) {
-      cell.status = workLog.checkInTime ? "Present" : "Pending";
-      cell.checkIn = workLog.checkInTime || "—";
-      cell.checkOut = workLog.isClockedIn
-        ? "Active"
-        : workLog.checkOutTime || "—";
-    } else if (iso < today) {
-      const late = LATE_DATES.has(iso);
-      cell.status = late ? "Late" : "Present";
-      cell.checkIn = late ? "10:15 AM" : "09:08 AM";
-      cell.checkOut = late ? "06:30 PM" : "06:10 PM";
-    }
-    days.push(cell);
+export function elapsed(data, now) {
+  const start = Date.parse(data.attendance.clockInAt);
+  return Math.max(0, Math.floor((serverNow(data, now) - start) / 1000));
+}
+
+export function adjacentMonth(date, offset) {
+  const first = new Date(date.slice(0, 7) + "-01T00:00:00Z");
+  first.setUTCMonth(first.getUTCMonth() + offset);
+  if (first.getUTCFullYear() < 1000 || first.getUTCFullYear() > 9999) return null;
+  return first.toISOString().slice(0, 10);
+}
+
+export function buildMonth(calendar) {
+  if (!calendar?.length) return [];
+  const blanks = new Date(calendar[0].date).getUTCDay();
+  return [...Array(blanks).fill(null), ...calendar];
+}
+
+const finalized = ["PRESENT", "HALF_DAY", "INSUFFICIENT_HOURS"];
+const dayTypes = ["HOLIDAY", "WORKING_DAY", "WEEKLY_OFF"];
+const count = (n) => Number.isSafeInteger(n) && n >= 0;
+const instant = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
+const validRecord = (record) =>
+  record && instant(record.clockInAt) && typeof record.isLate === "boolean" &&
+  (record.clockOutAt === null
+    ? record.workingDurationSeconds === null
+    : instant(record.clockOutAt) && count(record.workingDurationSeconds));
+
+function validDate(data, date) {
+  return instant(data.serverTime) && getOrganizationDate(new Date(data.serverTime)) === date;
+}
+
+export function todaySnapshot(data) {
+  const record = data?.attendance;
+  const completed = data?.status === "COMPLETED";
+  const validSession = data?.status === "NOT_CLOCKED_IN"
+    ? record === null
+    : (completed || data?.status === "CLOCKED_IN") && validRecord(record) &&
+      completed === Boolean(record.clockOutAt) &&
+      (completed ? finalized.includes(record.classification) : record.classification === null);
+  if (!validSession || !validDate(data, data.date) ||
+      typeof data.canClockIn !== "boolean" || typeof data.canClockOut !== "boolean" ||
+      typeof data.isEligible !== "boolean" || !dayTypes.includes(data.dayType) ||
+      data.timezone !== "Asia/Kolkata" || (data.canClockIn && record) ||
+      (data.canClockOut && data.status !== "CLOCKED_IN")) {
+    throw new Error("Incomplete attendance response");
   }
-  return days;
+  return { ...data, receivedAt: performance.now() };
 }
 
-export function monthStats(days) {
-  const count = (status) => days.filter((day) => day?.status === status).length;
-  const present = count("Present") + count("Late");
-  const leaves = count("Leave");
-  const total = present + leaves;
-  const rate = total ? Math.round((100 * present) / total) : 100;
-  return { present, leaves, holidays: count("Holiday"), rate };
+const metrics = [
+  "workingDays", "presentDays", "halfDays", "absentDays", "insufficientHoursDays",
+  "incompleteDays", "activeDays", "lateArrivals", "holidays", "weeklyOffs",
+  "pendingWorkingDays", "notEligibleDays", "totalWorkingDurationSeconds",
+];
+
+function validEntry(entry, date) {
+  if (entry?.date !== date || !Object.hasOwn(statuses, entry.classification) ||
+      typeof entry.isEligible !== "boolean" || !dayTypes.includes(entry.dayType)) return false;
+
+  const { attendance, holiday, classification } = entry;
+  if (holiday !== null && (typeof holiday?.name !== "string" || typeof holiday.type !== "string")) {
+    return false;
+  }
+  if (entry.dayType === "HOLIDAY" && !holiday) return false;
+  if (finalized.includes(classification)) return validRecord(attendance) && Boolean(attendance.clockOutAt);
+  if (classification === "CLOCKED_IN" || classification === "INCOMPLETE") {
+    return validRecord(attendance) && attendance.clockOutAt === null;
+  }
+  return attendance === null;
+}
+
+export function validateHistory(data, requested) {
+  const { year, month, calendar, statistics } = data;
+  const prefix = year + "-" + pad(month);
+  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (!validDate(data, data.today) || !Number.isInteger(year) || !Number.isInteger(month) ||
+      prefix !== (requested || data.today.slice(0, 7)) ||
+      !Array.isArray(calendar) || calendar.length !== length ||
+      statistics?.totalDays !== length || !metrics.every((key) => count(statistics[key])) ||
+      !calendar.every((entry, index) => validEntry(entry, prefix + "-" + pad(index + 1)))) {
+    throw new Error("Incomplete attendance history");
+  }
+  return data;
+}
+
+export function readError(error, section) {
+  return error.response?.status === 403
+    ? "Access to " + section + " is restricted."
+    : "Could not load " + section + ". Please retry.";
 }

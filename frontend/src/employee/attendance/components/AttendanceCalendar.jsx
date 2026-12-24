@@ -4,28 +4,21 @@ import {
   ChevronRight,
   ListTodo,
 } from "lucide-react";
-import { WEEKDAYS, dayBadgeStyle } from "@/employee/attendance/data/attendance";
-import { toIsoDate } from "@/employee/attendance/utils/calendar";
+import { WEEKDAYS, statuses } from "@/employee/attendance/data/attendance";
+import { adjacentMonth } from "@/employee/attendance/utils/calendar";
 
 export default function AttendanceCalendar({
-  calendarDays,
+  calendarDays, loading, error, retry,
   selectedIso,
   tasksByDate,
   onSelect,
   today,
 }) {
-  const viewDate = new Date(selectedIso + "T00:00:00");
-  const year = viewDate.getFullYear();
-  const monthIndex = viewDate.getMonth();
-  const monthLabel = viewDate.toLocaleDateString(undefined, {
-    month: "long",
-    year: "numeric",
+  const monthLabel = new Date(selectedIso).toLocaleDateString(undefined, {
+    month: "long", year: "numeric", timeZone: "UTC",
   });
-
-  function changeMonth(offset) {
-    const next = new Date(year, monthIndex + offset, 1);
-    onSelect(toIsoDate(next.getFullYear(), next.getMonth(), 1));
-  }
+  const previous = adjacentMonth(selectedIso, -1);
+  const next = adjacentMonth(selectedIso, 1);
 
   return (
     <section className="min-w-0 p-6 space-y-5 overflow-x-auto border shadow-sm lg:col-span-8 rounded-2xl bg-card border-border">
@@ -40,7 +33,8 @@ export default function AttendanceCalendar({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => changeMonth(-1)}
+            disabled={!previous}
+            onClick={() => onSelect(previous)}
             aria-label="Previous month"
             className="p-2 transition-colors border cursor-pointer rounded-xl bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
           >
@@ -55,7 +49,8 @@ export default function AttendanceCalendar({
           </button>
           <button
             type="button"
-            onClick={() => changeMonth(1)}
+            disabled={!next}
+            onClick={() => onSelect(next)}
             aria-label="Next month"
             className="p-2 transition-colors border cursor-pointer rounded-xl bg-background border-border text-text-primary hover:border-secondary hover:text-secondary"
           >
@@ -64,6 +59,12 @@ export default function AttendanceCalendar({
         </div>
       </div>
 
+      {loading && <p role="status">Loading monthly history...</p>}
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error} <button type="button" className="underline" onClick={retry}>Retry history</button>
+        </p>
+      )}
       {/* Weekday Headers */}
       <div className="grid grid-cols-7 gap-2 text-center min-w-140">
         {WEEKDAYS.map((day) => (
@@ -77,7 +78,7 @@ export default function AttendanceCalendar({
       </div>
 
       {/* Calendar Cells */}
-      <div className="grid grid-cols-7 gap-2 min-w-140">
+      <div className="grid grid-cols-7 content-start gap-2 min-w-140 min-h-96">
         {calendarDays.map((cell, index) => {
           if (!cell) {
             return (
@@ -88,30 +89,32 @@ export default function AttendanceCalendar({
             );
           }
 
-          const isSelected = cell.iso === selectedIso;
-          const cellTasks = tasksByDate[cell.iso] || [];
+          const [label, style] = statuses[cell.classification];
+          const isSelected = cell.date === selectedIso;
+          const cellTasks = tasksByDate[cell.date] || [];
           const pendingTasksCount = cellTasks.filter((t) => !t.done).length;
 
           return (
             <button
-              key={cell.iso}
+              key={cell.date}
+              title={[cell.date, label, cell.holiday?.name].filter(Boolean).join(" - ")}
+              aria-current={cell.date === today ? "date" : undefined}
               aria-pressed={isSelected}
               type="button"
-              onClick={() => onSelect(cell.iso)}
-              className={`flex flex-col items-start justify-between h-24 p-2 text-left border rounded-xl transition-all duration-150 cursor-pointer ${
-                dayBadgeStyle[cell.status] ||
-                "bg-background text-text-primary border-border"
+              onClick={() => onSelect(cell.date)}
+              className={`flex min-w-0 flex-col items-start justify-between h-24 p-2 text-left border rounded-xl transition-all duration-150 cursor-pointer ${
+                style
               } ${
                 isSelected
                   ? "ring-2 ring-primary shadow-sm"
-                  : cell.isToday
+                  : cell.date === today
                     ? "ring-2 ring-secondary"
                     : "hover:border-secondary/70"
               }`}
             >
-              <div className="flex items-center justify-between w-full gap-1">
-                <span className="text-xs font-bold">{cell.day}</span>
-                {cell.isToday && (
+              <div className="flex flex-wrap items-center justify-between w-full gap-1">
+                <span className="text-xs font-bold">{Number(cell.date.slice(-2))}</span>
+                {cell.date === today && (
                   <span className="px-1.5 py-0.2 text-[10px] font-bold text-white rounded bg-secondary">
                     Today
                   </span>
@@ -120,12 +123,9 @@ export default function AttendanceCalendar({
 
               <div className="w-full space-y-1">
                 <span className="block text-[11px] font-semibold truncate">
-                  {cell.holiday
-                    ? cell.holiday.name
-                    : cell.leave
-                      ? cell.leave.type.split(" ")[0] + " Leave"
-                      : cell.status}
+                  {label}
                 </span>
+                {cell.attendance?.isLate && <span className="block text-[10px]">Late</span>}
 
                 {cellTasks.length > 0 && (
                   <span
@@ -150,26 +150,9 @@ export default function AttendanceCalendar({
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 pt-3 text-xs border-t border-border text-text-secondary">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-success" />
-          Present
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-error" />
-          Leave
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-secondary" />
-          Holiday
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-warning" />
-          Late / Pending
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-text-muted" />
-          Weekend
-        </span>
+        {Object.entries(statuses).map(([key, [label, style]]) => (
+          <span key={key} className={"rounded border px-2 py-1 " + style}>{label}</span>
+        ))}
       </div>
     </section>
   );

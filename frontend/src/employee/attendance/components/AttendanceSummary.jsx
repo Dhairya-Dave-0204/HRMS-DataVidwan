@@ -1,21 +1,22 @@
+import { duration } from "@/employee/attendance/utils/calendar";
 import { CalendarCheck, CalendarOff, PartyPopper, Clock } from "lucide-react";
 
 export default function AttendanceSummary({ stats }) {
   const cards = [
     [
       "Present Days",
-      stats.present,
+      stats?.presentDays,
       CalendarCheck,
       "bg-success/15 text-success",
     ],
-    ["Leave Days", stats.leaves, CalendarOff, "bg-error/15 text-error"],
+    ["Absent Days", stats?.absentDays, CalendarOff, "bg-error/15 text-error"],
     [
       "Holidays in Month",
-      stats.holidays,
+      stats?.holidays,
       PartyPopper,
       "bg-accent-background text-secondary",
     ],
-    ["Attendance Rate", stats.rate + "%", Clock, "bg-primary/10 text-primary"],
+    ["Finalized Hours", duration(stats?.totalWorkingDurationSeconds), Clock, "bg-primary/10 text-primary"],
   ];
 
   return (
@@ -35,7 +36,7 @@ export default function AttendanceSummary({ stats }) {
                 (Icon === Clock ? "text-secondary" : "text-text-primary")
               }
             >
-              {value}
+              {value ?? "\u2014"}
             </p>
           </div>
           <div

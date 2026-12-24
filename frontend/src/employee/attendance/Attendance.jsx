@@ -5,13 +5,13 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/core/auth/useAuth";
 import { PERMISSIONS, hasPermission } from "@/core/authorization/permissions";
 
-import { getOffsetIsoDate } from "@/utils/date.utils";
+import { getOrganizationDate } from "@/employee/holidays/holidayDates";
+import { useAttendanceHistory } from "@/employee/attendance/hooks/useAttendanceHistory";
+import { useTodayAttendance } from "@/employee/attendance/hooks/useTodayAttendance";
 
-import { readWorkLog } from "@/employee/dashboard/utils/dashboard.utils";
 import { useCalendarTasks } from "@/employee/attendance/hooks/useCalendarTasks";
 
-import { readLeaveRequests } from "@/employee/leaves/utils/leaveRequests";
-import { buildMonth, monthStats } from "@/employee/attendance/utils/calendar";
+import { buildMonth } from "@/employee/attendance/utils/calendar";
 
 import {
   AttendanceCalendar,
@@ -23,15 +23,22 @@ import {
 } from "@/employee/attendance/components/attendanceComponent.index";
 
 export default function Attendance() {
-  const { user } = useAuth();
-  const today = getOffsetIsoDate();
-  const [selected, setSelected] = useState(today);
-  const [workLog, setWorkLog] = useState(() => readWorkLog(today));
-  const [leaves] = useState(() => readLeaveRequests(user.id));
+  const { user, isAuthenticated, isLoading } = useAuth();
+  if (isLoading || !isAuthenticated || !user?.id ||
+      !hasPermission(user, PERMISSIONS.ATTENDANCE_READ_OWN)) return null;
+  const canCreate = hasPermission(user, PERMISSIONS.ATTENDANCE_CREATE_OWN);
+  return <EmployeeAttendance key={user.id + ":" + canCreate} canCreate={canCreate} />;
+}
+
+function EmployeeAttendance({ canCreate }) {
+  const [initialDate] = useState(getOrganizationDate);
+  const history = useAttendanceHistory();
+  const clock = useTodayAttendance(canCreate, history.refresh);
+  const today = clock.data?.date ?? history.data?.today ?? initialDate;
+  const selected = history.selected ?? today;
   const { tasksByDate, updateTasks } = useCalendarTasks(today);
-  const date = new Date(selected + "T00:00:00");
-  const days = buildMonth(date, today, workLog, leaves);
-  const day = days.find((cell) => cell?.iso === selected);
+  const calendar = history.data?.calendar ?? [];
+  const day = calendar.find((entry) => entry.date === selected);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -42,8 +49,7 @@ export default function Attendance() {
             Attendance &amp; Monthly Calendar
           </h1>
           <p className="text-sm text-text-secondary">
-            Track daily attendance, view approved leaves on the calendar, and
-            check upcoming holidays.
+            Track daily attendance, review monthly hours, and check holidays.
           </p>
         </div>
 
@@ -56,25 +62,21 @@ export default function Attendance() {
         </Link>
       </div>
 
-      <AttendanceSummary stats={monthStats(days)} />
+      <AttendanceSummary stats={history.data?.statistics} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <AttendanceCalendar
-          calendarDays={days}
+          calendarDays={buildMonth(calendar)}
+          loading={history.loading}
+          error={history.error}
+          retry={() => history.refresh()}
           selectedIso={selected}
           tasksByDate={tasksByDate}
-          onSelect={setSelected}
+          onSelect={history.select}
           today={today}
         />
-        <div className="space-y-6 lg:col-span-4">
-          <DayDetails day={day}>
-            {day.isToday &&
-              hasPermission(user, PERMISSIONS.ATTENDANCE_CREATE_OWN) && (
-                <ClockControls
-                  today={today}
-                  workLog={workLog}
-                  onChange={setWorkLog}
-                />
-              )}
+        <div className="min-w-0 space-y-6 lg:col-span-4">
+          <DayDetails day={day} selected={selected}>
+            <ClockControls clock={clock} />
             <CalendarTasks
               key={selected}
               date={selected}
@@ -82,7 +84,7 @@ export default function Attendance() {
               onChange={(tasks) => updateTasks(selected, tasks)}
             />
           </DayDetails>
-          <UpcomingHolidays today={today} onSelect={setSelected} />
+          <UpcomingHolidays calendar={calendar} available={Boolean(history.data)} onSelect={history.select} />
         </div>
       </div>
     </div>

@@ -11,7 +11,7 @@ import { createServer } from "vite";
 import { PERMISSIONS as backend } from "../../backend/src/constants/permissions.js";
 
 const vite = await createServer({
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   appType: "custom",
   optimizeDeps: { noDiscovery: true },
 });
@@ -157,7 +157,7 @@ test("leave history and request creation use separate permissions", () => {
   assert.match(dashboard(user, false, path), /Submit Leave Request/);
 });
 
-test("leave dates are inclusive and pending requests do not mark attendance", async () => {
+test("leave dates are inclusive and attendance uses only server classifications", async () => {
   const { leaveDays } = await vite.ssrLoadModule(
     "@/employee/leaves/utils/leaveRequests.js",
   );
@@ -168,14 +168,8 @@ test("leave dates are inclusive and pending requests do not mark attendance", as
   assert.equal(leaveDays(date, date), 1);
   assert.equal(leaveDays("2026-12-31", "2027-01-02"), 3);
   assert.ok(leaveDays("2026-12-22", date) < 1);
-  const request = { fromDate: date, toDate: date, status: "Pending" };
-  const status = () =>
-    buildMonth(new Date(2026, 11, 1), date, {}, [request]).find(
-      (cell) => cell?.iso === date,
-    ).status;
-  assert.equal(status(), "Pending");
-  request.status = "Approved";
-  assert.equal(status(), "Leave");
+  const entry = { date, classification: "PENDING" };
+  assert.deepEqual(buildMonth([entry]).filter(Boolean), [entry]);
 });
 
 test("profile shows authenticated initials and respects read and update permissions", async () => {
@@ -258,7 +252,7 @@ test("holiday navigation and direct access require dedicated permission", () => 
   assert.doesNotMatch(denied, /href="\/employee\/holidays"|Loading holidays/);
   user.permissions.push(PERMISSIONS.HOLIDAY_READ_ALL);
   assert.match(dashboard(user), /href="\/employee\/holidays"/);
-  assert.match(dashboard(user, false, "/employee/attendance"), /All 2026/);
+  assert.match(dashboard(user, false, "/employee/attendance"), /All Holidays/);
   const html = dashboard(user, false, path);
   assert.ok(
     html.includes(
@@ -376,7 +370,7 @@ test("daily work report navigation, history and submission require the correct p
 
 test("attendance navigation and clock controls respect separate permissions", () => {
   const path = "/employee/attendance";
-  const user = { permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
+  const user = { id: "employee", permissions: [PERMISSIONS.DASHBOARD_READ_OWN] };
   assert.doesNotMatch(dashboard(null, false, path), /Monthly Calendar/);
   assert.match(dashboard(user, false, path), /Access denied/);
   assert.doesNotMatch(dashboard(user), /href="\/employee\/attendance"/);

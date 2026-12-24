@@ -12,7 +12,12 @@ export default function DayDetails({ day, selected, children }) {
           <h3 className="text-base font-bold text-text-primary">{selected}</h3>
         </div>
         {day && (
-          <span className={"px-2.5 py-1 text-xs font-semibold rounded-full border " + statuses[day.classification][1]}>
+          <span
+            className={
+              "px-2.5 py-1 text-xs font-semibold rounded-full border " +
+              statuses[day.classification][1]
+            }
+          >
             {statuses[day.classification][0]}
           </span>
         )}

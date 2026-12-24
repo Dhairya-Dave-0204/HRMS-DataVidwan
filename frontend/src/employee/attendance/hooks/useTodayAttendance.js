@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { clockIn, clockOut, getTodayAttendance } from "@/employee/attendance/services/attendanceService";
-import { readError, serverNow, todaySnapshot } from "@/employee/attendance/utils/calendar";
+
+import {
+  clockIn,
+  clockOut,
+  getTodayAttendance,
+} from "@/employee/attendance/services/attendanceService";
+
+import {
+  millisecondsToMidnight,
+  readError,
+  todaySnapshot,
+} from "@/employee/attendance/utils/calendar";
 
 export function useTodayAttendance(canCreate, refreshHistory) {
   const [data, setData] = useState(null);
@@ -12,49 +22,59 @@ export function useTodayAttendance(canCreate, refreshHistory) {
   const action = useRef(null);
   const latest = useRef(null);
 
-  const accept = useCallback((result, changed = false) => {
-    const next = todaySnapshot(result);
-    const previous = latest.current;
-    latest.current = next;
-    setData(next);
-    setLoading(false);
-    setError("");
-    if (previous && previous.date !== next.date) {
-      refreshHistory();
-    } else if (changed || (previous && previous.status !== next.status)) {
-      refreshHistory(next.date);
-    }
-    return next;
-  }, [refreshHistory]);
-
-  const load = useCallback(async (reconcile = false) => {
-    if (read.current || (action.current && !reconcile)) return;
-    const controller = new AbortController();
-    read.current = controller;
-    setLoading(true);
-    setError("");
-    try {
-      const result = await getTodayAttendance({ signal: controller.signal });
-      if (!controller.signal.aborted) return accept(result, reconcile);
-    } catch (failure) {
-      if (controller.signal.aborted) return;
-      setData(null);
-      setError(reconcile
-        ? "Could not confirm the action. Retry to check attendance."
-        : readError(failure, "today's attendance"));
-    } finally {
-      if (read.current === controller) {
-        read.current = null;
-        setLoading(false);
+  const accept = useCallback(
+    (result, changed = false) => {
+      const next = todaySnapshot(result);
+      const previous = latest.current;
+      latest.current = next;
+      setData(next);
+      setLoading(false);
+      setError("");
+      if (previous && previous.date !== next.date) {
+        refreshHistory();
+      } else if (changed || (previous && previous.status !== next.status)) {
+        refreshHistory(next.date);
       }
-    }
-  }, [accept]);
+      return next;
+    },
+    [refreshHistory],
+  );
+
+  const load = useCallback(
+    async (reconcile = false) => {
+      if (read.current || (action.current && !reconcile)) return;
+      const controller = new AbortController();
+      read.current = controller;
+      setLoading(true);
+      setError("");
+      try {
+        const result = await getTodayAttendance({ signal: controller.signal });
+        if (!controller.signal.aborted) return accept(result, reconcile);
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setError(
+          reconcile
+            ? "Could not confirm the action. Retry to check attendance."
+            : readError(failure, "today's attendance"),
+        );
+      } finally {
+        if (read.current === controller) {
+          read.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [accept],
+  );
 
   useEffect(() => {
     let active = true;
     let debounce;
     // Skip the discarded StrictMode mount.
-    queueMicrotask(() => { if (active) load(); });
+    queueMicrotask(() => {
+      if (active) load();
+    });
     function sync() {
       clearTimeout(debounce);
       if (!document.hidden) debounce = setTimeout(() => load(), 150);
@@ -74,19 +94,35 @@ export function useTodayAttendance(canCreate, refreshHistory) {
 
   useEffect(() => {
     if (!data) return;
-    // Asia/Kolkata midnight falls at 18:30 UTC on this calendar date.
-    const untilMidnight = Date.parse(data.date + "T18:30:00Z") - serverNow(data);
-    const timer = setTimeout(() => {
-      setData(null);
-      load();
-    }, Math.max(0, untilMidnight) + 50);
+    const untilMidnight = millisecondsToMidnight(data);
+    const timer = setTimeout(
+      () => {
+        setData(null);
+        load();
+      },
+      Math.max(0, untilMidnight) + 50,
+    );
     return () => clearTimeout(timer);
   }, [data, load]);
 
   async function submit(kind) {
     const entering = kind === "in";
-    if (!canCreate || action.current || read.current || loading || !data ||
-        latest.current !== data || !(entering ? data.canClockIn : data.canClockOut)) return;
+    if (
+      !canCreate ||
+      action.current ||
+      read.current ||
+      loading ||
+      !data ||
+      latest.current !== data ||
+      !(entering ? data.canClockIn : data.canClockOut)
+    )
+      return;
+    // A queued click can run before a throttled midnight timer.
+    if (millisecondsToMidnight(data) <= 0) {
+      setData(null);
+      await load();
+      return;
+    }
     const token = Symbol();
     action.current = token;
     setPending(kind);
@@ -100,10 +136,17 @@ export function useTodayAttendance(canCreate, refreshHistory) {
       const result = await load(true);
       if (!result || action.current !== token) return;
       const { status, data: body } = failure.response ?? {};
-      if (status === 409) toast.error(body?.message || "Attendance changed. Check your status.");
-      else if (status === 403) toast.error("You do not have permission to record attendance.");
-      else if (result.date === data.date && result.status === (entering ? "CLOCKED_IN" : "COMPLETED")) {
-        toast.success(entering ? "Clock-in confirmed." : "Clock-out confirmed.");
+      if (status === 409)
+        toast.error(body?.message || "Attendance changed. Check your status.");
+      else if (status === 403)
+        toast.error("You do not have permission to record attendance.");
+      else if (
+        result.date === data.date &&
+        result.status === (entering ? "CLOCKED_IN" : "COMPLETED")
+      ) {
+        toast.success(
+          entering ? "Clock-in confirmed." : "Clock-out confirmed.",
+        );
       } else {
         toast("Action not confirmed. Your latest attendance is shown.");
       }
@@ -115,5 +158,13 @@ export function useTodayAttendance(canCreate, refreshHistory) {
     }
   }
 
-  return { data, error, loading, pending, submit, retry: () => load(), canCreate };
+  return {
+    data,
+    error,
+    loading,
+    pending,
+    submit,
+    retry: () => load(),
+    canCreate,
+  };
 }

@@ -5,6 +5,11 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
+    "init:leave": "node src/scripts/initLeave.js",
+    "migrate:leave-eligibility": "node src/scripts/migrateLeaveEligibility.js",
+    "migrate:leave-permission": "node src/scripts/migrateLeavePermission.js",
+    "provision:leave-balances": "node src/scripts/provisionLeaveBalances.js",
+    "test:leave": "node --test src/tests/leave*.test.js",
     "init:attendance": "node src/scripts/initAttendance.js",
     "migrate:attendance-start-date": "node src/scripts/migrateAttendanceStartDate.js",
     "test:attendance": "node --test src/tests/attendance.model.test.js src/tests/attendance.migration.test.js",

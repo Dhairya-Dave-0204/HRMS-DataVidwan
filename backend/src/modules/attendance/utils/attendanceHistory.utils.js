@@ -16,7 +16,13 @@ const byDate = (rows) => new Map(rows.map((row) => [dateKey(row.date), row]));
 
 function recordedStatus(record, date, today) {
   if (date > today) throw new Error("Future attendance record.");
-  const { clockInAt, clockOutAt, classification, workingDurationSeconds, isLate } = record;
+  const {
+    clockInAt,
+    clockOutAt,
+    classification,
+    workingDurationSeconds,
+    isLate,
+  } = record;
   if (!(clockInAt instanceof Date) || typeof isLate !== "boolean") {
     throw new Error("Invalid attendance session.");
   }
@@ -28,7 +34,8 @@ function recordedStatus(record, date, today) {
   }
   if (
     !Object.values(ATTENDANCE_CLASSIFICATION).includes(classification) ||
-    !Number.isSafeInteger(workingDurationSeconds) || workingDurationSeconds < 0
+    !Number.isSafeInteger(workingDurationSeconds) ||
+    workingDurationSeconds < 0
   ) {
     throw new Error("Invalid finalized attendance.");
   }
@@ -55,7 +62,13 @@ function serializeAttendance(record) {
 }
 
 export function buildMonthlyCalendar({
-  start, end, today, workingDays, attendanceStartDate, records, holidays,
+  start,
+  end,
+  today,
+  workingDays,
+  attendanceStartDate,
+  records,
+  holidays,
 }) {
   const attendanceByDate = byDate(records);
   const holidayByDate = byDate(holidays);
@@ -65,13 +78,17 @@ export function buildMonthlyCalendar({
     const date = dateKey(cursor);
     const record = attendanceByDate.get(date);
     const holiday = holidayByDate.get(date);
-    const isEligible = attendanceStartDate != null && cursor >= attendanceStartDate;
+    const isEligible =
+      attendanceStartDate != null && cursor >= attendanceStartDate;
     let dayType = days.WORKING_DAY;
     if (holiday) dayType = days.HOLIDAY;
-    else if (!workingDays.includes(cursor.getUTCDay())) dayType = days.WEEKLY_OFF;
+    else if (!workingDays.includes(cursor.getUTCDay()))
+      dayType = days.WEEKLY_OFF;
 
     calendar.push({
-      date, dayType, isEligible,
+      date,
+      dayType,
+      isEligible,
       classification: classify(record, date, today, isEligible, dayType),
       attendance: serializeAttendance(record),
       holiday: holiday
@@ -100,15 +117,19 @@ export function calculateMonthlyStatistics(calendar) {
   const stats = {
     totalDays: calendar.length,
     workingDays: 0,
-    ...Object.fromEntries(Object.values(countFields).map((field) => [field, 0])),
+    ...Object.fromEntries(
+      Object.values(countFields).map((field) => [field, 0]),
+    ),
     lateArrivals: 0,
     totalWorkingDurationSeconds: 0,
   };
   for (const entry of calendar) {
     stats[countFields[entry.classification]]++;
-    if (entry.isEligible && entry.dayType === days.WORKING_DAY) stats.workingDays++;
+    if (entry.isEligible && entry.dayType === days.WORKING_DAY)
+      stats.workingDays++;
     if (entry.attendance?.isLate) stats.lateArrivals++;
-    stats.totalWorkingDurationSeconds += entry.attendance?.workingDurationSeconds ?? 0;
+    stats.totalWorkingDurationSeconds +=
+      entry.attendance?.workingDurationSeconds ?? 0;
   }
   return stats;
 }

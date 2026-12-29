@@ -6,8 +6,12 @@ export function parseArgs(args) {
   let dryRun = false;
   for (const arg of args) {
     if (arg === "--dry-run" && !dryRun) dryRun = true;
-    else if (arg.startsWith("--date=") && !date) date = parseCalendarDate(arg.slice(7));
-    else throw new Error("Unsupported or repeated option. Use --date=YYYY-MM-DD [--dry-run].");
+    else if (arg.startsWith("--date=") && !date)
+      date = parseCalendarDate(arg.slice(7));
+    else
+      throw new Error(
+        "Unsupported or repeated option. Use --date=YYYY-MM-DD [--dry-run].",
+      );
   }
   if (!date) throw new Error("An explicit --date=YYYY-MM-DD is required.");
   return { date, dryRun };
@@ -35,12 +39,16 @@ export async function migrate({ date, dryRun }, database, log = console.log) {
     if (dryRun || !before.pending) return;
 
     const { matchedCount, modifiedCount } = await employees.updateMany(
-      missing, { $set: { attendanceStartDate: date } },
+      missing,
+      { $set: { attendanceStartDate: date } },
     );
     const after = await counts(employees);
     log("Migration result", { matchedCount, modifiedCount, ...after });
-    if (matchedCount !== modifiedCount || after.pending ||
-        after.configured < before.configured + modifiedCount) {
+    if (
+      matchedCount !== modifiedCount ||
+      after.pending ||
+      after.configured < before.configured + modifiedCount
+    ) {
       throw new Error("Unexpected employee counts after migration.");
     }
   } finally {
@@ -59,17 +67,22 @@ if (import.meta.main) {
   if (options) {
     const { env } = await import("#src/config/environment");
     if (env.NODE_ENV !== "development") {
-      console.error("Attendance eligibility migration requires development mode.");
+      console.error(
+        "Attendance eligibility migration requires development mode.",
+      );
       process.exitCode = 1;
     } else {
       const { connectDB, disconnectDB } = await import("#src/config/database");
       try {
         await migrate(options, {
-          connectDB, disconnectDB,
+          connectDB,
+          disconnectDB,
           employees: () => mongoose.connection.db.collection("employees"),
         });
       } catch {
-        console.error("Eligibility migration or verification failed. Review counts before retrying.");
+        console.error(
+          "Eligibility migration or verification failed. Review counts before retrying.",
+        );
         process.exitCode = 1;
       }
     }

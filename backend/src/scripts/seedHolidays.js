@@ -1,11 +1,15 @@
 import { HOLIDAY_TYPE_VALUES } from "#src/constants/holidayTypes";
-import { Holiday, parseHolidayDate } from "#src/modules/holidays/models/holiday.model";
+import {
+  Holiday,
+  parseHolidayDate,
+} from "#src/modules/holidays/models/holiday.model";
 import { holidays } from "#src/scripts/data/holidays";
 
 const fields = new Set(["name", "date", "type", "description"]);
 
 export async function validateHolidays(input) {
-  if (!Array.isArray(input)) throw new TypeError("Holiday dataset must be an array.");
+  if (!Array.isArray(input))
+    throw new TypeError("Holiday dataset must be an array.");
   const records = [];
   const errors = [];
   const dates = new Map();
@@ -13,17 +17,27 @@ export async function validateHolidays(input) {
   for (const [index, row] of input.entries()) {
     const number = index + 1;
     try {
-      if (!row || typeof row !== "object" || Array.isArray(row) ||
-          Object.keys(row).some((field) => !fields.has(field))) {
-        throw new Error("Expected a holiday object with supported fields only.");
+      if (
+        !row ||
+        typeof row !== "object" ||
+        Array.isArray(row) ||
+        Object.keys(row).some((field) => !fields.has(field))
+      ) {
+        throw new Error(
+          "Expected a holiday object with supported fields only.",
+        );
       }
       const date = parseHolidayDate(row.date);
       if (dates.has(row.date)) {
-        throw new Error("Duplicate date " + row.date + " from record " + dates.get(row.date));
+        throw new Error(
+          "Duplicate date " + row.date + " from record " + dates.get(row.date),
+        );
       }
       dates.set(row.date, number);
-      if (typeof row.name !== "string") throw new Error("Expected a holiday name.");
-      if (!HOLIDAY_TYPE_VALUES.includes(row.type)) throw new Error("Unsupported holiday type.");
+      if (typeof row.name !== "string")
+        throw new Error("Expected a holiday name.");
+      if (!HOLIDAY_TYPE_VALUES.includes(row.type))
+        throw new Error("Unsupported holiday type.");
       if (row.description != null && typeof row.description !== "string") {
         throw new Error("Description must be a string or null.");
       }
@@ -55,13 +69,22 @@ export async function insertHoliday(holiday) {
   return existing.name === holiday.name &&
     existing.type === holiday.type &&
     (existing.description ?? null) === holiday.description
-    ? "skipped" : "conflicts";
+    ? "skipped"
+    : "conflicts";
 }
 
-export async function seedHolidays(input, { dryRun = true, log = console.log } = {}) {
+export async function seedHolidays(
+  input,
+  { dryRun = true, log = console.log } = {},
+) {
   const summary = {
     total: Array.isArray(input) ? input.length : 0,
-    validated: 0, inserted: 0, skipped: 0, conflicts: 0, invalid: 0, failures: 0,
+    validated: 0,
+    inserted: 0,
+    skipped: 0,
+    conflicts: 0,
+    invalid: 0,
+    failures: 0,
   };
   let disconnect;
   let stage = "dataset validation";
@@ -78,7 +101,14 @@ export async function seedHolidays(input, { dryRun = true, log = console.log } =
     if (errors.length) return summary;
 
     if (dryRun) {
-      for (const row of records) log("[Dry run]", row.date.toISOString(), row.name, row.type, row.description);
+      for (const row of records)
+        log(
+          "[Dry run]",
+          row.date.toISOString(),
+          row.name,
+          row.type,
+          row.description,
+        );
       return summary;
     }
 
@@ -94,7 +124,12 @@ export async function seedHolidays(input, { dryRun = true, log = console.log } =
     stage = "unique date index initialization";
     await Holiday.init();
     const indexes = await Holiday.listIndexes();
-    if (!indexes.some(({ key, unique }) => unique && key.date === 1 && Object.keys(key).length === 1)) {
+    if (
+      !indexes.some(
+        ({ key, unique }) =>
+          unique && key.date === 1 && Object.keys(key).length === 1,
+      )
+    ) {
       throw new Error("Missing unique date index.");
     }
 
@@ -127,7 +162,9 @@ if (import.meta.main) {
     console.error("Usage: node src/scripts/seedHolidays.js [--dry-run]");
     process.exitCode = 1;
   } else {
-    const result = await seedHolidays(holidays, { dryRun: args.includes("--dry-run") });
+    const result = await seedHolidays(holidays, {
+      dryRun: args.includes("--dry-run"),
+    });
     if (result.invalid || result.failures) process.exitCode = 1;
   }
 }

@@ -47,7 +47,7 @@ const validateSeedConfig = () => {
     throw new Error(
       "Seed password must contain at least 8 characters " +
         "and must not exceed 72 bytes.",
-    );  
+    );
   }
 };
 

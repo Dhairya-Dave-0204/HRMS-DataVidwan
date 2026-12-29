@@ -4,24 +4,43 @@ import { HOLIDAY_TYPES } from "#src/constants/holidayTypes";
 import { PERMISSIONS, PERMISSION_VALUES } from "#src/constants/permissions";
 import { ROLES, SYSTEM_ROLE_DEFINITIONS } from "#src/constants/roles";
 import { Role } from "#src/modules/roles/models/role.model";
-import { Holiday, parseHolidayDate } from "#src/modules/holidays/models/holiday.model";
+import {
+  Holiday,
+  parseHolidayDate,
+} from "#src/modules/holidays/models/holiday.model";
 import { holidays } from "#src/scripts/data/holidays";
 import { migrateHolidayPermission } from "#src/scripts/migrateHolidayPermission";
-import { insertHoliday, seedHolidays, validateHolidays } from "#src/scripts/seedHolidays";
+import {
+  insertHoliday,
+  seedHolidays,
+  validateHolidays,
+} from "#src/scripts/seedHolidays";
 
-const sample = { name: "Republic Day", date: "2027-01-26", type: HOLIDAY_TYPES.NATIONAL };
+const sample = {
+  name: "Republic Day",
+  date: "2027-01-26",
+  type: HOLIDAY_TYPES.NATIONAL,
+};
 const quiet = () => {};
 
 test("all approved holiday types validate and strings normalize", async () => {
   for (const type of Object.values(HOLIDAY_TYPES)) {
-    const holiday = new Holiday({ ...sample, type, name: " Day ", description: "  " });
+    const holiday = new Holiday({
+      ...sample,
+      type,
+      name: " Day ",
+      description: "  ",
+    });
     await holiday.validate();
     assert.equal(holiday.name, "Day");
     assert.equal(holiday.description, null);
     assert.equal(holiday.date.toISOString(), "2027-01-26T00:00:00.000Z");
   }
   assert.equal(new Holiday(sample).description, null);
-  assert.equal(new Holiday({ ...sample, description: " abc " }).description, "abc");
+  assert.equal(
+    new Holiday({ ...sample, description: " abc " }).description,
+    "abc",
+  );
 });
 
 test("invalid holiday fields fail model validation", async () => {
@@ -29,11 +48,21 @@ test("invalid holiday fields fail model validation", async () => {
     name: [undefined, "", " ", "x".repeat(101)],
     description: ["x".repeat(501)],
     type: [undefined, "Optional"],
-    date: [undefined, null, "", 0, "2027-02-29", new Date(NaN), new Date("2027-01-26T00:00:00.001Z")],
+    date: [
+      undefined,
+      null,
+      "",
+      0,
+      "2027-02-29",
+      new Date(NaN),
+      new Date("2027-01-26T00:00:00.001Z"),
+    ],
   })) {
     for (const value of values) {
-      await assert.rejects(new Holiday({ ...sample, [field]: value }).validate(),
-        (error) => Boolean(error.errors[field]));
+      await assert.rejects(
+        new Holiday({ ...sample, [field]: value }).validate(),
+        (error) => Boolean(error.errors[field]),
+      );
     }
   }
 });
@@ -53,18 +82,37 @@ test("historical, leap and future dates retain UTC midnight", () => {
 });
 
 test("seed parser rejects rollovers, timestamps and malformed inputs", () => {
-  for (const date of ["0000-01-01", "2027-02-29", "2027-02-30", "2027-04-31", "2026-13-01",
-    "2026-00-01", "2026-01-00", "2026-01-32", "2027-1-2", "01/26/2027", "",
-    "2027-01-26T00:00:00.000Z", "2027-01-26T05:30:00+05:30", new Date(), null]) {
+  for (const date of [
+    "0000-01-01",
+    "2027-02-29",
+    "2027-02-30",
+    "2027-04-31",
+    "2026-13-01",
+    "2026-00-01",
+    "2026-01-00",
+    "2026-01-32",
+    "2027-1-2",
+    "01/26/2027",
+    "",
+    "2027-01-26T00:00:00.000Z",
+    "2027-01-26T05:30:00+05:30",
+    new Date(),
+    null,
+  ]) {
     assert.throws(() => parseHolidayDate(date));
   }
 });
 
 test("all invalid input is reported before any database initialization", async () => {
   await assert.rejects(validateHolidays({}), /array/);
-  const rows = [sample, sample, { ...sample, extra: true }, null,
+  const rows = [
+    sample,
+    sample,
+    { ...sample, extra: true },
+    null,
     { ...sample, date: "2026-01-01", type: "other" },
-    { ...sample, date: "2026-02-01", description: 2 }];
+    { ...sample, date: "2026-02-01", description: 2 },
+  ];
   const { errors } = await validateHolidays(rows);
   assert.equal(errors.length, 5);
   assert.match(errors[0], /Record 2: Duplicate/);
@@ -79,16 +127,25 @@ test("multi-year seed dry run validates without writes", async (t) => {
   assert.equal(result.validated, holidays.length);
   assert.equal(result.failures, 0);
   assert.equal(save.mock.callCount(), 0);
-  assert.equal((await validateHolidays([sample, { ...sample, date: "2000-02-29" }])).records.length, 2);
+  assert.equal(
+    (await validateHolidays([sample, { ...sample, date: "2000-02-29" }]))
+      .records.length,
+    2,
+  );
 });
 
 test("reruns skip identical records and preserve conflicts", async (t) => {
   let existing = null;
   t.mock.method(Holiday, "findOne", () => ({ lean: async () => existing }));
-  t.mock.method(Holiday.prototype, "save", function () { existing = this.toObject(); });
+  t.mock.method(Holiday.prototype, "save", function () {
+    existing = this.toObject();
+  });
   assert.equal(await insertHoliday(new Holiday(sample)), "inserted");
   assert.equal(await insertHoliday(new Holiday(sample)), "skipped");
-  assert.equal(await insertHoliday(new Holiday({ ...sample, name: "Changed" })), "conflicts");
+  assert.equal(
+    await insertHoliday(new Holiday({ ...sample, name: "Changed" })),
+    "conflicts",
+  );
   assert.equal(existing.name, sample.name);
 });
 
@@ -101,7 +158,9 @@ test("concurrent duplicate date is rechecked and unrelated errors propagate", as
   });
   assert.equal(await insertHoliday(new Holiday(sample)), "conflicts");
   existing = null;
-  save.mock.mockImplementation(() => { throw new Error("interrupted"); });
+  save.mock.mockImplementation(() => {
+    throw new Error("interrupted");
+  });
   await assert.rejects(insertHoliday(new Holiday(sample)), /interrupted/);
 });
 
@@ -121,19 +180,28 @@ test("migration preserves permissions across repeated runs", async (t) => {
   t.mock.method(Role, "updateOne", async (filter, update, options) => {
     assert.equal(filter.isSystemRole, true);
     assert.equal(options.runValidators, true);
-    assert.deepEqual(update, { $addToSet: { permissions: PERMISSIONS.HOLIDAY_READ_ALL } });
+    assert.deepEqual(update, {
+      $addToSet: { permissions: PERMISSIONS.HOLIDAY_READ_ALL },
+    });
     const permission = update.$addToSet.permissions;
     const changed = !permissions.includes(permission);
     if (changed) permissions.push(permission);
     return { matchedCount: 1, modifiedCount: Number(changed) };
   });
-  t.mock.method(Role, "exists", ({ permissions: value }) => permissions.includes(value));
+  t.mock.method(Role, "exists", ({ permissions: value }) =>
+    permissions.includes(value),
+  );
   assert.equal(await migrateHolidayPermission(), true);
   assert.equal(await migrateHolidayPermission(), false);
-  assert.deepEqual(permissions, [PERMISSIONS.DIRECTORY_READ_ALL, PERMISSIONS.HOLIDAY_READ_ALL]);
+  assert.deepEqual(permissions, [
+    PERMISSIONS.DIRECTORY_READ_ALL,
+    PERMISSIONS.HOLIDAY_READ_ALL,
+  ]);
 });
 
 test("migration stops when the system role is absent", async (t) => {
-  t.mock.method(Role, "findOne", () => ({ select: () => ({ lean: async () => null }) }));
+  t.mock.method(Role, "findOne", () => ({
+    select: () => ({ lean: async () => null }),
+  }));
   await assert.rejects(migrateHolidayPermission(), /system role not found/);
 });

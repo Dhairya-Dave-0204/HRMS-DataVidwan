@@ -231,22 +231,39 @@ export async function getAttendanceHistory(userId, query = {}) {
   const now = new Date();
   const { timezone, workingDays } = config;
   const { date: today } = organizationTime(now, timezone);
-  const { year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7)) } = query;
+  const {
+    year = Number(today.slice(0, 4)),
+    month = Number(today.slice(5, 7)),
+  } = query;
   const { start, end } = getMonthRange(year, month);
   const employee = await resolveEmployee(userId);
 
   const [records, holidays] = await Promise.all([
-    Attendance.find({ employeeId: employee._id, date: { $gte: start, $lt: end } })
-      .select("_id date clockInAt clockOutAt workingDurationSeconds classification isLate")
+    Attendance.find({
+      employeeId: employee._id,
+      date: { $gte: start, $lt: end },
+    })
+      .select(
+        "_id date clockInAt clockOutAt workingDurationSeconds classification isLate",
+      )
       .lean(),
     getHolidaysByDateRange(start, end),
   ]);
   const calendar = buildMonthlyCalendar({
-    start, end, today, workingDays, records, holidays,
+    start,
+    end,
+    today,
+    workingDays,
+    records,
+    holidays,
     attendanceStartDate: employee.attendanceStartDate,
   });
   return {
-    year, month, timezone, today, calendar,
+    year,
+    month,
+    timezone,
+    today,
+    calendar,
     statistics: calculateMonthlyStatistics(calendar),
     serverTime: now.toISOString(),
   };

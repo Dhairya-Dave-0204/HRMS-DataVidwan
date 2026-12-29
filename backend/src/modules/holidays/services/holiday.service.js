@@ -32,8 +32,9 @@ export async function isOrganizationHoliday(date) {
   return Boolean(await Holiday.exists({ date }));
 }
 
-export function getHolidaysByDateRange(start, endExclusive) {
+export function getHolidaysByDateRange(start, endExclusive, session = null) {
   return Holiday.find({ date: { $gte: start, $lt: endExclusive } })
+    .session(session)
     .select("_id name date type")
     .sort({ date: 1 })
     .lean();

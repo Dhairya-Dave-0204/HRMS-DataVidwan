@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import mongoose from "mongoose";
+import { Employee } from "#src/modules/employees/models/employee.model";
+import { Holiday } from "#src/modules/holidays/models/holiday.model";
+import { Attendance } from "#src/modules/attendance/models/attendance.model";
+import { LeaveRequest } from "#src/modules/leaves/models/leaveRequest.model";
+import { LeaveBalance } from "#src/modules/leaves/models/leaveBalance.model";
+
+export const id = () => new mongoose.Types.ObjectId();
+export const payload = {
+  startDate: "2027-01-04", endDate: "2027-01-06",
+  leaveType: "CASUAL", durationType: "FULL_DAY", reason: "  Personal commitments. ",
+};
+export const now = new Date("2026-12-29T05:00:00Z");
+
+// Isolated collection doubles exercise real Mongoose queries and document validation.
+// A discarded draft simulates rollback, without claiming real database isolation.
+export function fixture(t) {
+  const userId = id();
+  const employeeId = id();
+  const db = {
+    userId, employeeId, calls: [], attempts: 0, ended: 0, holidays: [], attendance: [],
+    employee: { _id: employeeId, leaveStartDate: new Date(payload.startDate), leaveCoordinationVersion: 3 },
+    balance: { _id: id(), allocatedUnits: 16, reservedUnits: 2, consumedUnits: 4 },
+    requests: [],
+  };
+  let draft;
+  class Session {
+    inTransaction() { return Boolean(draft); }
+    async withTransaction(work) {
+      if (db.unsupported) throw Object.assign(new Error("unsupported"), { code: 20 });
+      try {
+        for (;;) {
+          db.attempts++;
+          draft = {
+            employee: db.employee && { ...db.employee }, requests: [...db.requests],
+            balance: db.balance && { ...db.balance },
+          };
+          const result = await work(this);
+          if (db.retry && db.attempts === 1) {
+            db.retry();
+            continue;
+          }
+          if (db.beforeCommit) throw db.beforeCommit;
+          Object.assign(db, draft);
+          return result;
+        }
+      } finally {
+        draft = null;
+      }
+    }
+    async endSession() { db.ended++; }
+  }
+  const session = new Session();
+  t.mock.method(mongoose, "startSession", async () => session);
+  function mock(model, method, handle) {
+    t.mock.method(model.collection, method, (...args) => {
+      const options = args.at(-1);
+      assert.equal(options.session ?? null, draft ? session : null);
+      if (method !== "find" && method !== "findOne") assert.ok(draft, "preview attempted a write");
+      db.calls.push(model.modelName + "." + method);
+      return handle(...args);
+    });
+  }
+  mock(Employee, "findOne", async (filter, options) => {
+    assert.ok(userId.equals(filter.userId));
+    if (draft) assert.equal(options.projection.leaveCoordinationVersion, 1);
+    return (draft ?? db).employee;
+  });
+  mock(Employee, "findOneAndUpdate", async (filter, update, options) => {
+    assert.ok(userId.equals(filter.userId) && employeeId.equals(filter._id));
+    assert.equal(options.projection.leaveCoordinationVersion, 1);
+    assert.equal(options.returnDocument, "after");
+    assert.deepEqual(update, { $inc: { leaveCoordinationVersion: 1 } });
+    const version = draft.employee.leaveCoordinationVersion;
+    assert.deepEqual(filter.leaveCoordinationVersion, version ?? { $exists: false });
+    if (db.failCoordination) return null;
+    draft.employee.leaveCoordinationVersion = (version ?? 0) + 1;
+    return draft.employee;
+  });
+  mock(Holiday, "find", ({ date }) => ({
+    toArray: async () => db.holidays.filter((h) => h.date >= date.$gte && h.date < date.$lt),
+  }));
+  mock(LeaveRequest, "find", (filter, options) => ({
+    toArray: async () => {
+      assert.ok(employeeId.equals(filter.employeeId));
+      assert.deepEqual(filter.status.$in, ["PENDING", "APPROVED"]);
+      assert.ok(!options.projection.reason);
+      return (draft ?? db).requests.filter((r) => r.employeeId.equals(filter.employeeId) &&
+        filter.status.$in.includes(r.status) && r.startDate <= filter.startDate.$lte &&
+        r.endDate >= filter.endDate.$gte);
+    },
+  }));
+  mock(Attendance, "find", (filter) => ({
+    toArray: async () => db.attendance.filter((r) => r.employeeId.equals(filter.employeeId) &&
+      filter.date.$in.some((day) => +day === +r.date)),
+  }));
+  mock(LeaveBalance, "findOne", async (filter) => {
+    assert.ok(employeeId.equals(filter.employeeId));
+    assert.equal(filter.year, 2027);
+    assert.equal(filter.leaveType, "CASUAL");
+    return (draft ?? db).balance;
+  });
+  mock(LeaveBalance, "findOneAndUpdate", async (filter, update, options) => {
+    const row = draft.balance;
+    assert.ok(employeeId.equals(filter.employeeId));
+    assert.equal(options.returnDocument, "after");
+    assert.equal(filter.year, 2027);
+    assert.equal(filter.leaveType, "CASUAL");
+    for (const key of ["allocatedUnits", "reservedUnits", "consumedUnits"]) {
+      assert.equal(filter[key], row[key]);
+    }
+    assert.deepEqual(Object.keys(update.$inc), ["reservedUnits"]);
+    if (db.failReserve) return null;
+    draft.balance = { ...row, reservedUnits: row.reservedUnits + update.$inc.reservedUnits };
+    if (db.corrupt) draft.balance.consumedUnits++;
+    return draft.balance;
+  });
+  mock(LeaveRequest, "insertOne", async (row) => {
+    if (db.failSave) throw new Error("private persistence detail");
+    draft.requests.push(row);
+    return { acknowledged: true, insertedId: row._id };
+  });
+  return db;
+}

@@ -1,4 +1,4 @@
-# Employee Leave API - Stages 10C and 10D
+# Employee Leave API - Stages 10C through 10E
 
 Use Bearer authentication. Routes return Cache-Control no-store and reject unsupported query parameters.
 The server takes the employee identity from the authenticated user. No employee selector is accepted.
@@ -186,12 +186,8 @@ Past dates do not prevent transitions. Only approval rechecks current leave elig
 compares current working days and holidays over the original interval against every stored
 date, duration and unit count. LEAVE_CALENDAR_CHANGED keeps the original request pending.
 The original maximum duration and entitlement year apply. Exclude the target from active slot
-checks. Any attendance on a charged date blocks full days with ATTENDANCE_EXISTS and either
-half with HALF_DAY_ATTENDANCE_REVIEW_REQUIRED, including combined opposite halves.
-Stage 10E must address working-hour compatibility, combined halves, classification and
-clock-in coordination. Pending requests do not block clock-in. Concurrent Attendance and
-Holiday writers do not yet share this coordination write and can race approval. Keep review
-internal until authorization and cross-module coordination are complete.
+checks. The Attendance compatibility rules below apply at preview, submission and approval.
+Review is internal until HR authorization and organizational scope checks are implemented.
 
 Every transition reuses the submission transaction and Employee version guard, including UNPAID.
 Internal review first locates the Employee, then rereads the authoritative owned request
@@ -202,6 +198,106 @@ reserved and, on approval only, incrementing consumed by the same amount. Approv
 availability even at zero. Verify counters, conditionally update only pending lifecycle metadata
 and updatedAt by ID, Employee, status and stored terms, then verify the result. Failures roll
 back all writes. Driver retries revalidate using the same captured event time.
+
+## Attendance integration (Stage 10E)
+
+GET /api/v1/attendance/today and successful POST clock-in and clock-out responses include
+data.leave. GET /api/v1/attendance/history includes leave on every calendar entry.
+It is null for no approved coverage. A single full-day charge produces one FULL_DAY segment.
+One FIRST_HALF or SECOND_HALF produces HALF_DAY coverage. Opposite approved halves produce
+FULL_DAY coverage in slot order. For example, mixed paid and unpaid halves appear as follows.
+
+~~~json
+{
+  "coverage":"FULL_DAY","approvedDays":1,"paidDays":0.5,"unpaidDays":0.5,
+  "segments":[
+    {"leaveType":"CASUAL","durationType":"FIRST_HALF","days":0.5,"isPaid":true},
+    {"leaveType":"UNPAID","durationType":"SECOND_HALF","days":0.5,"isPaid":false}
+  ]
+}
+~~~
+
+Only APPROVED requests contribute, using stored chargeableDates and snapshot paid status.
+The range selects candidates, while stored charges determine coverage. No recalculation,
+merging, entitlement adjustment or synthetic Attendance occurs. Overlapping approved slots,
+invalid units or inconsistent recorded charges fail with 500. Coverage omits reasons, remarks,
+reviewers, identifiers, raw snapshots, coordination fields and internal counters.
+
+### Attendance compatibility for preview, submission and review
+
+| Actual session | Full day or proposed second approved half | Single half |
+| --- | --- | --- |
+| None | Allowed | Allowed |
+| Active or historical incomplete | Block | Block |
+| Completed PRESENT | Block | Block |
+| Completed HALF_DAY | Block | Allowed |
+| Completed INSUFFICIENT_HOURS | Block | Allowed |
+
+Full-day conflicts use ATTENDANCE_EXISTS. Incompatible half requests, including a proposed
+second half with actual attendance, use HALF_DAY_ATTENDANCE_REVIEW_REQUIRED. Preview reports
+conflicts, while submission and review reject with 409. Opposite pending halves may coexist.
+A pending opposite half does not count as approved. Review rechecks eligibility, exact calendar,
+active overlaps excluding the target, approved coverage, attendance and original reservation.
+
+### Daily lifecycle and coordination
+
+Eligibility, calendar restrictions and existing lifecycle states retain precedence.
+On an eligible working day without attendance, full approved coverage leaves status
+NOT_CLOCKED_IN and both actions disabled. The unavailableReason and 409 error detail code
+are APPROVED_FULL_DAY_LEAVE. The message is "Clock-in is unavailable during approved full-day leave."
+One approved half permits normal clock-in. Slots impose no time windows. Existing active sessions
+can close on the same organization date even after eligibility, calendar or coverage changes.
+Actual elapsed time, snapshot thresholds and lateness are unchanged. PRESENT and an approved
+half can coexist without automatic refunds or negative absence.
+
+Both clock operations use the same leaveCoordinationVersion conditional Employee increment
+as all four Leave mutations. Each captures one timestamp outside the driver retry callback.
+After coordination, sequential reads and the validated insert or guarded completion use the
+same session. Duplicate inserts abort with a conflict on the employee/date unique key.
+Failures abort the transaction. An ambiguous commit requires reconciliation without an
+independent replay. No transaction fallback exists. GETs never write. Concurrent Holiday
+administration remains outside the protocol and can race a calendar read.
+
+Today uses one employee lookup and bounded attendance, holiday and approved request reads.
+History uses one employee lookup plus one query per collection for the month, with date maps
+in memory. The existing employee/status/start/end index supports the candidate query.
+Leave evaluation uses its active-slot query for approved coverage too, plus one attendance
+lookup over charged dates. No query plan has been measured. Check examined versus returned
+documents on authorized representative fixtures before proposing additional indexes.
+
+### Calendar and statistics
+
+Classification precedence is actual session, NOT_ELIGIBLE, HOLIDAY, WEEKLY_OFF, ON_LEAVE
+for full coverage, then ABSENT for past dates or PENDING otherwise. Open sessions remain
+INCOMPLETE in the past and CLOCKED_IN today. ON_LEAVE is derived only. A single half
+retains ABSENT or PENDING without attendance. Approved metadata and entitlement totals survive
+later changes to holidays, weekdays and eligibility.
+
+- onLeaveDays counts only ON_LEAVE classifications. Include it once in the totalDays reconciliation.
+- approvedLeaveDays equals paidLeaveDays plus unpaidLeaveDays for all stored charges in the month.
+  This includes future dates and dates with overriding calendar or actual classifications.
+- uncoveredAbsenceDays sums max(0, 2 - worked units - approved units) divided by two.
+  PRESENT contributes two work units, HALF_DAY one, and ABSENT, INSUFFICIENT_HOURS and
+  ON_LEAVE zero. Include only past eligible working dates. Exclude current and future dates,
+  holidays, weekly offs, ineligible dates, INCOMPLETE and CLOCKED_IN sessions. This partial
+  administrative metric cannot infer morning or afternoon work from one session or determine payroll.
+  Existing working-duration and classification counters retain their definitions.
+
+### Stage 10G frontend requirements
+
+Under frontend/src/employee/attendance, add ON_LEAVE to data/attendance.js with a label and
+style for the calendar, legend and DayDetails. utils/calendar.js currently rejects unknown
+classifications in validEntry, so a month containing ON_LEAVE fails validation. Keep it out
+of finalized work classifications. Require null attendance and full leave for ON_LEAVE.
+todaySnapshot tolerates the extra field. Validate nullable coverage, ordered segments,
+paid/unpaid splits and totals in both response paths. The current metrics list ignores new
+fields. Validate onLeaveDays as an integer and the other four as nonnegative half-day multiples.
+Include onLeaveDays once when reconciling classification counts. Update ClockControls.jsx
+with the unavailable reason and coverage display, retain server action flags, and refresh
+today/history after conflicts. Show segments independently of attendance in DayDetails.jsx
+and AttendanceCalendar.jsx. Extend AttendanceSummary.jsx with distinct classification,
+entitlement and partial absence metrics. Add frontend contract fixtures and regression tests.
+No frontend integration or live compatibility verification has been performed here.
 
 ## Pending replica-set verification
 
@@ -232,6 +328,16 @@ Read committed state independently after both settle.
 21. Fail after transition before commit. Expect rollback.
 22. Approve opposite halves concurrently. Verify both slots and one day total.
 23. Race unpaid transitions. Verify single transition per request and unchanged paid balances.
+24. Race clock-in and full-day approval in both orders. Exactly one can commit.
+25. Race clock-in and second opposite-half approval. Forbid full coverage with a new clock-in.
+26. Race clock-out and half-day approval. Recheck actual completion and classification on retry.
+27. Race duplicate clock-ins. Verify one real session and one conflict.
+28. Race duplicate clock-outs. Verify one completion, unchanged start and one conflict.
+29. Inject transient conflicts and aborts after each clock write. Verify timestamp stability,
+    full rollback and no independent replay on uncertain commit.
+30. Trace session IDs for Employee, Attendance, Holiday, Leave and balance operations within
+    each transaction. Confirm retry reads see competing commits and only successful writes advance
+    coordination. Use exclusively separately authorized disposable replica-set fixtures.
 
 Check no duplicate transition, release or conversion, overlapping active slots, orphan
 reservation, missing terminal balance change, over-reservation or negative counter.

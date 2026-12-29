@@ -28,8 +28,8 @@ export const getHolidaysByYear = async (year) => {
   };
 };
 
-export async function isOrganizationHoliday(date) {
-  return Boolean(await Holiday.exists({ date }));
+export async function isOrganizationHoliday(date, session = null) {
+  return Boolean(await Holiday.exists({ date }).session(session));
 }
 
 export function getHolidaysByDateRange(start, endExclusive, session = null) {

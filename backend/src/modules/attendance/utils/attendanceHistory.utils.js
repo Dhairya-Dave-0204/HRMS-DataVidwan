@@ -42,11 +42,12 @@ function recordedStatus(record, date, today) {
   return classification;
 }
 
-function classify(record, date, today, isEligible, dayType) {
+function classify(record, date, today, isEligible, dayType, leave) {
   if (record) return recordedStatus(record, date, today);
   if (!isEligible) return status.NOT_ELIGIBLE;
   if (dayType === days.HOLIDAY) return status.HOLIDAY;
   if (dayType === days.WEEKLY_OFF) return status.WEEKLY_OFF;
+  if (leave?.coverage === "FULL_DAY") return status.ON_LEAVE;
   return date < today ? status.ABSENT : status.PENDING;
 }
 
@@ -69,6 +70,7 @@ export function buildMonthlyCalendar({
   attendanceStartDate,
   records,
   holidays,
+  coverage = new Map(),
 }) {
   const attendanceByDate = byDate(records);
   const holidayByDate = byDate(holidays);
@@ -76,6 +78,7 @@ export function buildMonthlyCalendar({
   const cursor = new Date(start);
   while (cursor < end) {
     const date = dateKey(cursor);
+    const leave = coverage.get(date) ?? null;
     const record = attendanceByDate.get(date);
     const holiday = holidayByDate.get(date);
     const isEligible =
@@ -88,8 +91,9 @@ export function buildMonthlyCalendar({
     calendar.push({
       date,
       dayType,
+      leave,
       isEligible,
-      classification: classify(record, date, today, isEligible, dayType),
+      classification: classify(record, date, today, isEligible, dayType, leave),
       attendance: serializeAttendance(record),
       holiday: holiday
         ? { id: String(holiday._id), name: holiday.name, type: holiday.type }
@@ -103,6 +107,7 @@ export function buildMonthlyCalendar({
 const countFields = {
   [status.PRESENT]: "presentDays",
   [status.HALF_DAY]: "halfDays",
+  [status.ON_LEAVE]: "onLeaveDays",
   [status.ABSENT]: "absentDays",
   [status.INSUFFICIENT_HOURS]: "insufficientHoursDays",
   [status.INCOMPLETE]: "incompleteDays",
@@ -113,7 +118,10 @@ const countFields = {
   [status.NOT_ELIGIBLE]: "notEligibleDays",
 };
 
-export function calculateMonthlyStatistics(calendar) {
+export function calculateMonthlyStatistics(calendar, today) {
+  let paid = 0;
+  let unpaid = 0;
+  let uncovered = 0;
   const stats = {
     totalDays: calendar.length,
     workingDays: 0,
@@ -124,6 +132,24 @@ export function calculateMonthlyStatistics(calendar) {
     totalWorkingDurationSeconds: 0,
   };
   for (const entry of calendar) {
+    const { classification, leave } = entry;
+    paid += (leave?.paidDays ?? 0) * 2;
+    unpaid += (leave?.unpaidDays ?? 0) * 2;
+    if (
+      entry.date < today &&
+      entry.isEligible &&
+      entry.dayType === days.WORKING_DAY &&
+      classification !== status.INCOMPLETE &&
+      classification !== status.CLOCKED_IN
+    ) {
+      const worked =
+        classification === status.PRESENT
+          ? 2
+          : classification === status.HALF_DAY
+            ? 1
+            : 0;
+      uncovered += Math.max(0, 2 - worked - (leave?.approvedDays ?? 0) * 2);
+    }
     stats[countFields[entry.classification]]++;
     if (entry.isEligible && entry.dayType === days.WORKING_DAY)
       stats.workingDays++;
@@ -131,5 +157,11 @@ export function calculateMonthlyStatistics(calendar) {
     stats.totalWorkingDurationSeconds +=
       entry.attendance?.workingDurationSeconds ?? 0;
   }
-  return stats;
+  return {
+    ...stats,
+    paidLeaveDays: paid / 2,
+    unpaidLeaveDays: unpaid / 2,
+    approvedLeaveDays: (paid + unpaid) / 2,
+    uncoveredAbsenceDays: uncovered / 2,
+  };
 }

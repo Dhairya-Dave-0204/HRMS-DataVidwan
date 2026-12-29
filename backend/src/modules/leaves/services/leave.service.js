@@ -1,3 +1,5 @@
+import { approvedCoverage, coverageFields } from "#src/modules/leaves/services/leaveCoverage.service";
+import { ATTENDANCE_CLASSIFICATION as work } from "#src/constants/attendanceStatus";
 import { ApiError } from "#src/utils/ApiError";
 
 import { LEAVE_CONFIG as policy } from "#src/config/leave";
@@ -89,29 +91,29 @@ export async function checkSlots(
     startDate: { $lte: input.endDate },
     endDate: { $gte: input.startDate },
   })
-    .select("_id status chargeableDates.date chargeableDates.durationType")
+    .select("_id " + coverageFields)
     .session(session)
     .lean();
-  const conflicts = overlapConflicts(charges, candidates);
   const full = input.durationType === durations.FULL_DAY;
-  if (full || excludeId) {
-    const records = await Attendance.find({
-      employeeId,
-      date: { $in: charges.map((item) => item.date) },
-    })
-      .select("date -_id")
-      .sort({ date: 1 })
-      .session(session)
-      .lean();
-    for (const { date } of records) {
-      conflicts.push({
-        code: full
-          ? "ATTENDANCE_EXISTS"
-          : "HALF_DAY_ATTENDANCE_REVIEW_REQUIRED",
-        message: "Attendance already exists.",
-        date: dateKey(date),
-      });
-    }
+  const approved = approvedCoverage(candidates, input.startDate, new Date(+input.endDate + 86400000));
+  const conflicts = overlapConflicts(charges, candidates);
+  const records = await Attendance.find({
+    employeeId,
+    date: { $in: charges.map((item) => item.date) },
+  }).select("date clockOutAt classification -_id").sort({ date: 1 }).session(session).lean();
+  for (const { date, clockOutAt, classification } of records) {
+    const key = dateKey(date);
+    const opposite = approved.get(key)?.segments.some(s => s.durationType !== input.durationType);
+    const compatible = clockOutAt instanceof Date && Number.isFinite(+clockOutAt) &&
+      [work.HALF_DAY, work.INSUFFICIENT_HOURS].includes(classification);
+    if (!full && !opposite && compatible) continue;
+    conflicts.push({
+      code: full ? "ATTENDANCE_EXISTS" : "HALF_DAY_ATTENDANCE_REVIEW_REQUIRED",
+      message: full || opposite
+        ? "Full-day leave coverage conflicts with recorded attendance."
+        : "Half-day leave requires a completed half-day or insufficient-hours session when attendance exists.",
+      date: key,
+    });
   }
   return conflicts;
 }

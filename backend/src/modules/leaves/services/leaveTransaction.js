@@ -14,7 +14,7 @@ export async function resolveEmployee(filter, session = null) {
   if (!employee) throw new ApiError(404, "Employee not found.");
   if (!session) return employee;
 
-  // Serialize submissions before any eligibility, overlap or balance decisions.
+  // Serialize Leave and Attendance writes before any eligibility, overlap or balance decisions.
   const version = employee.leaveCoordinationVersion;
   const legacy = !Object.hasOwn(employee, "leaveCoordinationVersion");
   if (
@@ -34,7 +34,7 @@ export async function resolveEmployee(filter, session = null) {
     { $inc: { leaveCoordinationVersion: 1 } },
     { session, returnDocument: "after", timestamps: false },
   )
-    .select("_id userId leaveStartDate +leaveCoordinationVersion")
+    .select("_id userId attendanceStartDate leaveStartDate +leaveCoordinationVersion")
     .lean();
   if (
     !updated ||
@@ -66,9 +66,9 @@ export async function leaveTransaction(work) {
         error.name,
       )
     ) {
-      throw new ApiError(503, "Leave transaction unavailable.");
+      throw new ApiError(503, "Database transaction unavailable.");
     }
-    throw new ApiError(500, "Leave operation failed.");
+    throw new ApiError(500, "Database operation failed.");
   } finally {
     await session?.endSession();
   }

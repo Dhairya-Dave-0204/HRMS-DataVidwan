@@ -102,7 +102,11 @@ test("ownership, eligibility, malformed date and unbounded ranges fail before ca
 
 test("ordered slot conflicts across types, multiple conflicts and no reason leakage", async (t) => {
   const db = fixture(t);
-  db.requests.push(existing(db, { status: "APPROVED", _id: "b" }), existing(db, { _id: "a" }));
+  db.requests.push(existing(db, { status: "APPROVED", _id: "b",
+    year: 2027, endDate: new Date(payload.startDate), durationType: "FIRST_HALF", totalUnits: 1,
+    policySnapshot: { timezone: "Asia/Kolkata", workingDays: [1,2,3,4,5], unitsPerDay: 2,
+      maxRequestCalendarDays: 30, sandwichPolicy: false, isPaid: true },
+    chargeableDates: [{ date: new Date(payload.startDate), durationType: "FIRST_HALF", units: 1 }] }), existing(db, { _id: "a" }));
   db.attendance.push({ employeeId: db.employeeId, date: new Date(payload.startDate) });
   db.balance = null;
   const result = await preview(db);
@@ -135,6 +139,8 @@ test("full days conflict with any actual attendance, opposite half can still be 
   }
   db.requests.push(existing(db));
   const patch = { durationType: "SECOND_HALF", endDate: payload.startDate };
+  await assert.rejects(apply(db, patch), conflict("HALF_DAY_ATTENDANCE_REVIEW_REQUIRED"));
+  db.attendance = [];
   assert.equal((await preview(db, patch)).chargeableDays, 0.5);
   assert.equal((await apply(db, patch)).request.totalDays, 0.5);
   assert.equal(db.balance.reservedUnits, 3);

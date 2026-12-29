@@ -1,9 +1,8 @@
-import mongoose from "mongoose";
+import { resolveEmployee, leaveTransaction } from "#src/modules/leaves/services/leaveTransaction";
 import { ApiError } from "#src/utils/ApiError";
 import { LEAVE_CONFIG as policy } from "#src/config/leave";
 import { LEAVE_TYPES } from "#src/constants/leaveTypes";
 import { LEAVE_DURATION_TYPES as durations, LEAVE_STATUS } from "#src/constants/leaveStatus";
-import { Employee } from "#src/modules/employees/models/employee.model";
 import { Attendance } from "#src/modules/attendance/models/attendance.model";
 import { isCanonicalDate } from "#src/modules/attendance/utils/attendance.utils";
 import { getHolidaysByDateRange } from "#src/modules/holidays/services/holiday.service";
@@ -31,43 +30,22 @@ export function getLeaveTypes() {
   };
 }
 
-async function resolveEmployee(userId, session) {
-  const fields = session ? "_id leaveCoordinationVersion" : "_id leaveStartDate";
-  const employee = await Employee.findOne({ userId }).select(fields).session(session).lean();
-  if (!employee) throw new ApiError(404, "Employee not found.");
-  if (!session) return employee;
-
-  // Serialize submissions before any eligibility, overlap or balance decisions.
-  const version = employee.leaveCoordinationVersion;
-  const legacy = !Object.hasOwn(employee, "leaveCoordinationVersion");
-  if (!legacy && (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER)) {
-    throw new ApiError(500, "Invalid employee coordination version.");
-  }
-  const updated = await Employee.findOneAndUpdate(
-    { _id: employee._id, userId, leaveCoordinationVersion: legacy ? { $exists: false } : version },
-    { $inc: { leaveCoordinationVersion: 1 } },
-    { session, returnDocument: "after", timestamps: false },
-  ).select("_id leaveStartDate +leaveCoordinationVersion").lean();
-  if (!updated || updated.leaveCoordinationVersion !== (legacy ? 1 : version + 1)) {
-    throw new ApiError(500, "Employee coordination failed.");
-  }
-  return updated;
-}
-
-async function checkSlots(employeeId, input, charges, session) {
+export async function checkSlots(employeeId, input, charges, session, excludeId) {
   const candidates = await LeaveRequest.find({
     employeeId,
+    ...(excludeId && { _id: { $ne: excludeId } }),
     status: { $in: [LEAVE_STATUS.PENDING, LEAVE_STATUS.APPROVED] },
     startDate: { $lte: input.endDate },
     endDate: { $gte: input.startDate },
   }).select("_id status chargeableDates.date chargeableDates.durationType").session(session).lean();
   const conflicts = overlapConflicts(charges, candidates);
-  if (input.durationType === durations.FULL_DAY) {
+  const full = input.durationType === durations.FULL_DAY;
+  if (full || excludeId) {
     const records = await Attendance.find({
       employeeId, date: { $in: charges.map((item) => item.date) },
     }).select("date -_id").sort({ date: 1 }).session(session).lean();
     for (const { date } of records) {
-      conflicts.push({ code: "ATTENDANCE_EXISTS", message: "Attendance already exists.", date: dateKey(date) });
+      conflicts.push({ code: full ? "ATTENDANCE_EXISTS" : "HALF_DAY_ATTENDANCE_REVIEW_REQUIRED", message: "Attendance already exists.", date: dateKey(date) });
     }
   }
   return conflicts;
@@ -120,7 +98,7 @@ function publicRange(input, result) {
 }
 
 export async function previewLeave(userId, input, now = new Date()) {
-  const employee = await resolveEmployee(userId, null);
+  const employee = await resolveEmployee({ userId }, null);
   const result = await evaluate(employee, input, now, null);
   const { balance, calendarDays, excludedDays, totalUnits, conflicts } = result;
   const canApply = conflicts.length === 0;
@@ -136,7 +114,7 @@ export async function previewLeave(userId, input, now = new Date()) {
 }
 
 async function createPending(userId, input, now, session) {
-  const employee = await resolveEmployee(userId, session);
+  const employee = await resolveEmployee({ userId }, session);
   const result = await evaluate(employee, input, now, session);
   const { conflicts, identity, isPaid, chargeableDates, totalUnits } = result;
   if (conflicts.length) throw new ApiError(409, conflicts[0].message, conflicts);
@@ -163,24 +141,5 @@ async function createPending(userId, input, now, session) {
 }
 
 export async function submitLeave(userId, input, now = new Date()) {
-  let session;
-  try {
-    session = await mongoose.startSession();
-    return await session.withTransaction(() => createPending(userId, input, now, session), {
-      readConcern: { level: "snapshot" }, writeConcern: { w: "majority" },
-    });
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    // Let the driver finish its retries before sanitizing persistence failures.
-    if (error.hasErrorLabel?.("UnknownTransactionCommitResult") ||
-        error.hasErrorLabel?.("TransientTransactionError") ||
-        [20, 263, 251].includes(error.code) ||
-        (error.name === "MongoRuntimeError" && /does not support sessions/i.test(error.message)) ||
-        /Network|Timeout|ServerSelection|NotConnected|TopologyClosed|Transaction|Compatibility/.test(error.name)) {
-      throw new ApiError(503, "Leave transaction unavailable.");
-    }
-    throw new ApiError(500, "Leave application failed.");
-  } finally {
-    await session?.endSession();
-  }
+  return leaveTransaction((session) => createPending(userId, input, now, session));
 }

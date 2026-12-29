@@ -1,6 +1,6 @@
-# Employee Leave API - Stage 10C
+# Employee Leave API - Stages 10C and 10D
 
-Use Bearer authentication. Routes return Cache-Control no-store and reject all query parameters.
+Use Bearer authentication. Routes return Cache-Control no-store and reject unsupported query parameters.
 The server takes the employee identity from the authenticated user. No employee selector is accepted.
 
 | Method and path | Permission | Success |
@@ -8,6 +8,10 @@ The server takes the employee identity from the authenticated user. No employee 
 | GET /api/v1/leaves/types | LEAVE_READ_OWN | 200 policy and defaults, no body required |
 | POST /api/v1/leaves/preview | LEAVE_CREATE_OWN | 200 advisory calculation including conflicts |
 | POST /api/v1/leaves | LEAVE_CREATE_OWN | 201 committed pending request |
+| GET /api/v1/leaves/balances | LEAVE_READ_OWN | 200 annual balances |
+| GET /api/v1/leaves | LEAVE_READ_OWN | 200 history |
+| GET /api/v1/leaves/:id | LEAVE_READ_OWN | 200 owned details |
+| PATCH /api/v1/leaves/:id/cancel | LEAVE_CANCEL_OWN | 200 cancellation |
 
 Both POSTs require application/json with exactly these five fields.
 
@@ -109,10 +113,95 @@ Abort rolls back all three writes. The driver handles transient retries and comm
 An unresolved commit result requires reconciliation before resubmission. Never assume an abort
 on an ambiguous result. End the session on exit.
 
-Stages 10D and 10E still need review decisions, cancellation and balance transitions,
-half-day working-hour and attendance compatibility, and coordination with concurrent attendance
-writes. Pending requests do not block clock-in. Calendar and attendance writers currently do
-not share the employee coordination protocol, so their concurrent changes can escape the snapshot.
+## Annual balances and history
+
+GET /balances accepts only year. GET / accepts year, status, leaveType, page and limit.
+These paths are relative to /api/v1/leaves. Both default to the current Asia/Kolkata year.
+Use a single four-digit year from 1000 through 9999. Duplicate, bracketed, empty and
+unknown parameters fail with 400. Historical reads and pending cancellation remain available
+with absent or future eligibility. A missing Employee yields 404.
+
+Balances include year, timezone, eligibility (leaveStartDate or null and isConfigured),
+balances in types order and summary. Each balance has leaveType, name, isPaid, isProvisioned,
+allocatedDays, reservedDays, consumedDays and availableDays. One bounded query retrieves
+actual historical allocations. Availability equals allocation less reservations and consumption.
+Duplicate balances, invalid counters and unsafe totals fail with 500. Missing paid rows have
+isProvisioned false and null counters. UNPAID has null provisioning and counters, and remains
+subject to application rules. No balances are created. Example partial summary follows.
+
+~~~json
+{"isFullyProvisioned":false,"totalAllocatedDays":null,"totalReservedDays":null,
+ "totalConsumedDays":null,"totalAvailableDays":null}
+~~~
+
+Complete summaries total the three paid types. History uses the stored entitlement year even
+for requests submitted the previous December. Optional status accepts PENDING, APPROVED,
+REJECTED or CANCELLED. Optional leaveType accepts one exact code from types. Page defaults
+to 1 and limit to 20 (maximum 100). Require positive safe integers and a safe skip offset.
+
+~~~json
+{"year":2027,"requests":[],"pagination":{"page":1,"limit":20,"totalRequests":0,"totalPages":0}}
+~~~
+
+A page beyond the end returns actual totals and an empty list. Count and projected lean
+find share Employee and filters. Concurrent changes can cause temporary pagination drift.
+The existing employeeId, createdAt descending, _id descending index supports stable initial
+ordering. Consider inserting year after employeeId only if measured scans justify a separately
+approved index. The status and date index remains useful for overlap checks.
+
+Each list item contains id, leaveType, year, startDate, endDate, durationType, totalDays,
+historical isPaid, reason, status, createdAt, updatedAt, reviewedAt and cancelledAt.
+GET /:id returns data.request with these fields plus stored chargeableDates and reviewRemarks.
+Optional values are null. Reviewer and canceller identities remain private. Detail and cancel
+require a 24-character hexadecimal ID and no query parameters. Both scope the lookup by
+Employee and request ID. Missing and unowned requests produce the same 404.
+
+## Lifecycle
+
+PATCH /:id/cancel accepts no body or an empty JSON object. It returns data.request in detail
+format and data.balance with updated paid counters, type and year or null for UNPAID.
+Example selected cancellation fields follow.
+
+~~~json
+{"status":"CANCELLED","cancelledAt":"2027-01-03T06:00:00.000Z","reviewedAt":null,"reviewRemarks":null}
+~~~
+
+Only PENDING requests can transition. All terminal states are final. Replays return 409
+LEAVE_REQUEST_NOT_PENDING. No automatic transitions or deletions occur.
+
+| Operation | Result | Paid balance effect |
+| --- | --- | --- |
+| Owner cancellation | CANCELLED with authenticated actor and timestamp | Release stored reservation |
+| Internal rejection | REJECTED with reviewer, timestamp and reason | Release stored reservation |
+| Internal approval | APPROVED with reviewer, timestamp and optional remarks | Move reservation to consumed |
+
+approveLeaveRequest and rejectLeaveRequest take an object with requestId, reviewerUserId and
+reviewRemarks and return request and balance. These are internal services only. Future trusted
+HR callers must check permission and organizational scope and derive reviewer identity from
+authentication. An active User is required and alone confers no authority. Self-review fails
+with SELF_REVIEW_NOT_ALLOWED. Trim remarks to validate 5 through 500 characters for rejection.
+Approval allows up to 500, with omitted, null and blank values stored as null.
+
+Past dates do not prevent transitions. Only approval rechecks current leave eligibility and
+compares current working days and holidays over the original interval against every stored
+date, duration and unit count. LEAVE_CALENDAR_CHANGED keeps the original request pending.
+The original maximum duration and entitlement year apply. Exclude the target from active slot
+checks. Any attendance on a charged date blocks full days with ATTENDANCE_EXISTS and either
+half with HALF_DAY_ATTENDANCE_REVIEW_REQUIRED, including combined opposite halves.
+Stage 10E must address working-hour compatibility, combined halves, classification and
+clock-in coordination. Pending requests do not block clock-in. Concurrent Attendance and
+Holiday writers do not yet share this coordination write and can race approval. Keep review
+internal until authorization and cross-module coordination are complete.
+
+Every transition reuses the submission transaction and Employee version guard, including UNPAID.
+Internal review first locates the Employee, then rereads the authoritative owned request
+after coordination. Validate stored and proposed full documents. Preserve submission fields
+and policy. Use the snapshot paid flag and original units, year and type. UNPAID skips balances.
+A missing or short reservation fails with 500. Match all original counters before decrementing
+reserved and, on approval only, incrementing consumed by the same amount. Approval preserves
+availability even at zero. Verify counters, conditionally update only pending lifecycle metadata
+and updatedAt by ID, Employee, status and stored terms, then verify the result. Failures roll
+back all writes. Driver retries revalidate using the same captured event time.
 
 ## Pending replica-set verification
 
@@ -128,7 +217,26 @@ Read committed state independently after both settle.
 6. Opposite halves with sufficient funds should both commit and reserve one day total.
 7. Inject failure after reservation before save. Expect unchanged state.
 8. Inject failure after save before commit. Expect unchanged state.
+9. Race two cancellations. Expect one release.
+10. Race two approvals. Expect one conversion.
+11. Race two rejections. Expect one release.
+12. Race approval and cancellation. Expect one terminal outcome.
+13. Race approval and rejection. Expect one terminal outcome.
+14. Race cancellation and rejection. Expect one release.
+15. Race same-slot application and cancellation. Only a released slot may be reused.
+16. Race new application with balance release. Only committed funds may be spent.
+17. Transition separate requests sharing a balance. Verify both deltas.
+18. Transition across types. Verify independent counters.
+19. Fail after release before transition. Expect rollback.
+20. Fail after conversion before transition. Expect rollback.
+21. Fail after transition before commit. Expect rollback.
+22. Approve opposite halves concurrently. Verify both slots and one day total.
+23. Race unpaid transitions. Verify single transition per request and unchanged paid balances.
 
-For every case verify no overlapping active slots, orphan requests or reservations,
-unchanged consumption, exact nonnegative availability and a version increment only per commit.
-Mocked tests cannot establish these database guarantees.
+Check no duplicate transition, release or conversion, overlapping active slots, orphan
+reservation, missing terminal balance change, over-reservation or negative counter.
+Verify one Employee increment per commit and no aborted writes. On consistent fixtures
+without manual adjustments, reconcile each Employee, year and paid type. Reserved units
+must equal summed PENDING units and consumed units must equal summed APPROVED units.
+Aggregate counters cannot prove individual reservations. No production repair is performed.
+Mocked tests cannot establish real database isolation. All replica-set cases remain pending.

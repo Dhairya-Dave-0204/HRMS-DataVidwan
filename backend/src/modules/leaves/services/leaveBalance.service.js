@@ -49,3 +49,29 @@ export async function reserveBalance(identity, before, units, session) {
   }
   return after;
 }
+
+async function settleReservation(identity, before, units, consume, session) {
+  if (!session?.inTransaction() || !before || !validBalance(before) ||
+      !validUnits(units) || !units || before.reservedUnits < units) {
+    throw new ApiError(500, "Invalid leave reservation.");
+  }
+  const { _id, allocatedUnits, reservedUnits, consumedUnits } = before;
+  const increments = { reservedUnits: -units };
+  if (consume) increments.consumedUnits = units;
+  const row = await LeaveBalance.findOneAndUpdate(
+    { ...identity, _id, allocatedUnits, reservedUnits, consumedUnits },
+    { $inc: increments }, { session, returnDocument: "after" },
+  ).select(counters).lean();
+  if (!row || !row._id.equals(_id) || !validBalance(row) || row.allocatedUnits !== allocatedUnits ||
+      row.reservedUnits !== reservedUnits - units ||
+      row.consumedUnits !== consumedUnits + (consume ? units : 0)) {
+    throw new ApiError(500, "Leave reservation update failed.");
+  }
+  return row;
+}
+
+export const releaseReservedLeaveUnits = (identity, row, units, session) =>
+  settleReservation(identity, row, units, false, session);
+
+export const consumeReservedLeaveUnits = (identity, row, units, session) =>
+  settleReservation(identity, row, units, true, session);

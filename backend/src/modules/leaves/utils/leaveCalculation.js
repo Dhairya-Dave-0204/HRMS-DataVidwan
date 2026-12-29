@@ -26,9 +26,9 @@ export function dateConflicts({ startDate, endDate }, now, calendarDays) {
   return conflicts;
 }
 
-export function calculateCharges({ startDate, endDate, durationType }, holidays) {
+export function calculateCharges({ startDate, endDate, durationType }, holidays, maxDays = policy.maxRequestCalendarDays) {
   const calendarDays = inclusiveDays(startDate, endDate);
-  if (calendarDays > policy.maxRequestCalendarDays) throw new RangeError("Unbounded leave range.");
+  if (calendarDays > maxDays) throw new RangeError("Unbounded leave range.");
   const byDate = new Map(holidays.map((row) => [+row.date, row]));
   const chargeableDates = [];
   const excludedDays = [];

@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
-import { configureDatabaseDns, databaseOptions } from "#src/config/databaseSetup";
+import {
+  configureDatabaseDns,
+  databaseOptions,
+} from "#src/config/databaseSetup";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { env } from "#src/config/environment";

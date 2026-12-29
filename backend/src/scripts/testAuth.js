@@ -1,4 +1,3 @@
-
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -48,8 +47,7 @@ const test = (name, callback) => {
   }
 };
 
-const isUnauthorized = (error) =>
-  error.statusCode === 401;
+const isUnauthorized = (error) => error.statusCode === 401;
 
 const userId = new mongoose.Types.ObjectId();
 const sessionId = new mongoose.Types.ObjectId();
@@ -75,10 +73,7 @@ test("Verify valid access token", () => {
 
   assert.equal(payload.userId, userId.toString());
 
-  assert.equal(
-    payload.sessionId,
-    sessionId.toString(),
-  );
+  assert.equal(payload.sessionId, sessionId.toString());
 
   assert.equal(
     payload.expiresAt - payload.issuedAt,
@@ -87,32 +82,21 @@ test("Verify valid access token", () => {
 });
 
 test("Reject missing access token", () => {
-  assert.throws(
-    () => verifyAccessToken(null),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(null), isUnauthorized);
 });
 
 test("Reject malformed access token", () => {
-  assert.throws(
-    () => verifyAccessToken("invalid-token"),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken("invalid-token"), isUnauthorized);
 });
 
 test("Reject tampered access token", () => {
-  const [header, payload, signature] =
-    accessToken.split(".");
+  const [header, payload, signature] = accessToken.split(".");
 
   const modifiedSignature =
-    (signature[0] === "A" ? "B" : "A") +
-    signature.slice(1);
+    (signature[0] === "A" ? "B" : "A") + signature.slice(1);
 
   assert.throws(
-    () =>
-      verifyAccessToken(
-        `${header}.${payload}.${modifiedSignature}`,
-      ),
+    () => verifyAccessToken(`${header}.${payload}.${modifiedSignature}`),
     isUnauthorized,
   );
 });
@@ -146,39 +130,21 @@ const createTestJWT = (payload = {}, options = {}) => {
 };
 
 test("Reject expired access token", () => {
-  const token = createTestJWT(
-    {},
-    { expiresIn: -1 },
-  );
+  const token = createTestJWT({}, { expiresIn: -1 });
 
-  assert.throws(
-    () => verifyAccessToken(token),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(token), isUnauthorized);
 });
 
 test("Reject incorrect token issuer", () => {
-  const token = createTestJWT(
-    {},
-    { issuer: "invalid-issuer" },
-  );
+  const token = createTestJWT({}, { issuer: "invalid-issuer" });
 
-  assert.throws(
-    () => verifyAccessToken(token),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(token), isUnauthorized);
 });
 
 test("Reject incorrect token audience", () => {
-  const token = createTestJWT(
-    {},
-    { audience: "invalid-audience" },
-  );
+  const token = createTestJWT({}, { audience: "invalid-audience" });
 
-  assert.throws(
-    () => verifyAccessToken(token),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(token), isUnauthorized);
 });
 
 test("Reject incorrect token type", () => {
@@ -186,22 +152,13 @@ test("Reject incorrect token type", () => {
     type: "refresh",
   });
 
-  assert.throws(
-    () => verifyAccessToken(token),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(token), isUnauthorized);
 });
 
 test("Reject unsupported signing algorithm", () => {
-  const token = createTestJWT(
-    {},
-    { algorithm: "HS384" },
-  );
+  const token = createTestJWT({}, { algorithm: "HS384" });
 
-  assert.throws(
-    () => verifyAccessToken(token),
-    isUnauthorized,
-  );
+  assert.throws(() => verifyAccessToken(token), isUnauthorized);
 });
 
 /*
@@ -213,49 +170,31 @@ console.log("\n--- Refresh Token Tests ---");
 const refreshToken = generateRefreshToken();
 
 test("Generate valid refresh token", () => {
-  assert.equal(
-    isValidRefreshToken(refreshToken.token),
-    true,
-  );
+  assert.equal(isValidRefreshToken(refreshToken.token), true);
 
   assert.equal(refreshToken.token.length, 64);
 });
 
 test("Generate valid SHA-256 hash", () => {
-  assert.match(
-    refreshToken.tokenHash,
-    /^[a-f0-9]{64}$/,
-  );
+  assert.match(refreshToken.tokenHash, /^[a-f0-9]{64}$/);
 });
 
 test("Refresh token hashing is deterministic", () => {
-  assert.equal(
-    hashRefreshToken(refreshToken.token),
-    refreshToken.tokenHash,
-  );
+  assert.equal(hashRefreshToken(refreshToken.token), refreshToken.tokenHash);
 });
 
 test("Raw token and stored hash are different", () => {
-  assert.notEqual(
-    refreshToken.token,
-    refreshToken.tokenHash,
-  );
+  assert.notEqual(refreshToken.token, refreshToken.tokenHash);
 });
 
 test("Generate independent refresh tokens", () => {
   const anotherToken = generateRefreshToken();
 
-  assert.notEqual(
-    refreshToken.token,
-    anotherToken.token,
-  );
+  assert.notEqual(refreshToken.token, anotherToken.token);
 });
 
 test("Reject invalid refresh token", () => {
-  assert.throws(
-    () => hashRefreshToken("invalid-token"),
-    isUnauthorized,
-  );
+  assert.throws(() => hashRefreshToken("invalid-token"), isUnauthorized);
 });
 
 /*
@@ -278,42 +217,21 @@ const mockResponse = {
 };
 
 test("Set refresh token cookie", () => {
-  const expiresAt = new Date(
-    Date.now() + authConfig.session.maxAge,
-  );
+  const expiresAt = new Date(Date.now() + authConfig.session.maxAge);
 
-  setRefreshTokenCookie(
-    mockResponse,
-    refreshToken.token,
-    expiresAt,
-  );
+  setRefreshTokenCookie(mockResponse, refreshToken.token, expiresAt);
 
-  assert.equal(
-    cookieData.name,
-    authConfig.cookie.name,
-  );
+  assert.equal(cookieData.name, authConfig.cookie.name);
 
-  assert.equal(
-    cookieData.value,
-    refreshToken.token,
-  );
+  assert.equal(cookieData.value, refreshToken.token);
 
-  assert.equal(
-    cookieData.options.httpOnly,
-    true,
-  );
+  assert.equal(cookieData.options.httpOnly, true);
 
-  assert.equal(
-    cookieData.options.path,
-    "/api/v1/auth",
-  );
+  assert.equal(cookieData.options.path, "/api/v1/auth");
 
   assert.ok(cookieData.options.maxAge > 0);
 
-  assert.ok(
-    cookieData.options.maxAge <=
-      authConfig.session.maxAge,
-  );
+  assert.ok(cookieData.options.maxAge <= authConfig.session.maxAge);
 });
 
 test("Read refresh token cookie", () => {
@@ -323,10 +241,7 @@ test("Read refresh token cookie", () => {
     },
   };
 
-  assert.equal(
-    getRefreshTokenCookie(mockRequest),
-    refreshToken.token,
-  );
+  assert.equal(getRefreshTokenCookie(mockRequest), refreshToken.token);
 });
 
 test("Handle missing refresh token cookie", () => {
@@ -346,20 +261,11 @@ test("Reject expired session cookie", () => {
 test("Clear refresh token cookie", () => {
   clearRefreshTokenCookie(mockResponse);
 
-  assert.equal(
-    clearedCookieData.name,
-    authConfig.cookie.name,
-  );
+  assert.equal(clearedCookieData.name, authConfig.cookie.name);
 
-  assert.deepEqual(
-    clearedCookieData.options,
-    authConfig.cookie.options,
-  );
+  assert.deepEqual(clearedCookieData.options, authConfig.cookie.options);
 
-  assert.equal(
-    "maxAge" in clearedCookieData.options,
-    false,
-  );
+  assert.equal("maxAge" in clearedCookieData.options, false);
 });
 
 /*
@@ -370,16 +276,10 @@ console.log("\n--- Permission Tests ---");
 
 const roles = [
   {
-    permissions: [
-      PERMISSIONS.DASHBOARD_READ_OWN,
-      PERMISSIONS.PROFILE_READ_OWN,
-    ],
+    permissions: [PERMISSIONS.DASHBOARD_READ_OWN, PERMISSIONS.PROFILE_READ_OWN],
   },
   {
-    permissions: [
-      PERMISSIONS.PROFILE_READ_OWN,
-      PERMISSIONS.PROFILE_UPDATE_OWN,
-    ],
+    permissions: [PERMISSIONS.PROFILE_READ_OWN, PERMISSIONS.PROFILE_UPDATE_OWN],
   },
 ];
 
@@ -430,15 +330,9 @@ test("Check any required permission", () => {
 });
 
 test("Reject empty required permissions", () => {
-  assert.equal(
-    hasAllPermissions(permissions, []),
-    false,
-  );
+  assert.equal(hasAllPermissions(permissions, []), false);
 
-  assert.equal(
-    hasAnyPermission(permissions, []),
-    false,
-  );
+  assert.equal(hasAnyPermission(permissions, []), false);
 });
 
 /*

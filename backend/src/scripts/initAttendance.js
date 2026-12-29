@@ -10,17 +10,26 @@ if (env.NODE_ENV !== "development") {
     await connectDB();
     await Attendance.init();
     const indexes = await Attendance.listIndexes();
-    const expected = indexes.find(({ key }) =>
-      Object.keys(key).join(",") === "employeeId,date" && key.employeeId === 1 && key.date === 1,
+    const expected = indexes.find(
+      ({ key }) =>
+        Object.keys(key).join(",") === "employeeId,date" &&
+        key.employeeId === 1 &&
+        key.date === 1,
     );
-    if (!expected?.unique || expected.partialFilterExpression || expected.sparse) {
+    if (
+      !expected?.unique ||
+      expected.partialFilterExpression ||
+      expected.sparse
+    ) {
       throw new Error("Missing or incompatible index.");
     }
     console.log("Verified unique attendances index:", expected.key);
     console.log("Attendance documents:", await Attendance.countDocuments({}));
   } catch (error) {
-    console.error("Attendance initialization failed. Check connectivity, existing indexes and duplicate dates.",
-      Number.isInteger(error.code) ? error.code : "");
+    console.error(
+      "Attendance initialization failed. Check connectivity, existing indexes and duplicate dates.",
+      Number.isInteger(error.code) ? error.code : "",
+    );
     process.exitCode = 1;
   } finally {
     try {

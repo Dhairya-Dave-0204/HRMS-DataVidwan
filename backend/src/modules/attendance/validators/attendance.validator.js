@@ -40,9 +40,10 @@ export function validateAttendanceHistoryQuery(req, res, next) {
     if (typeof value !== "string" || !pattern.test(value)) {
       errors.push({
         field,
-        message: field === "year"
-          ? "Year must be a four-digit integer between 1000 and 9999."
-          : "Month must be an integer between 1 and 12.",
+        message:
+          field === "year"
+            ? "Year must be a four-digit integer between 1000 and 9999."
+            : "Month must be an integer between 1 and 12.",
       });
     } else {
       query[field] = Number(value);

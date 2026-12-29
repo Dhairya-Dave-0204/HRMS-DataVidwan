@@ -16,8 +16,13 @@ export async function migrateHolidayPermission() {
     { $addToSet: { permissions: permission } },
     { runValidators: true, timestamps: false },
   );
-  if (result.matchedCount !== 1 || !(await Role.exists({ ...target, permissions: permission }))) {
-    throw new MigrationError("EMPLOYEE holiday permission verification failed.");
+  if (
+    result.matchedCount !== 1 ||
+    !(await Role.exists({ ...target, permissions: permission }))
+  ) {
+    throw new MigrationError(
+      "EMPLOYEE holiday permission verification failed.",
+    );
   }
   return result.modifiedCount === 1;
 }
@@ -27,13 +32,23 @@ if (import.meta.main) {
   const { connectDB, disconnectDB } = await import("#src/config/database");
   try {
     if (env.NODE_ENV !== "development") {
-      throw new MigrationError("Holiday permission migration requires development mode.");
+      throw new MigrationError(
+        "Holiday permission migration requires development mode.",
+      );
     }
     await connectDB();
     const added = await migrateHolidayPermission();
-    console.log("[Migration] EMPLOYEE holiday:read:all verified.", added ? "Added." : "Already present.");
+    console.log(
+      "[Migration] EMPLOYEE holiday:read:all verified.",
+      added ? "Added." : "Already present.",
+    );
   } catch (error) {
-    console.error("[Migration]", error instanceof MigrationError ? error.message : "Database operation failed.");
+    console.error(
+      "[Migration]",
+      error instanceof MigrationError
+        ? error.message
+        : "Database operation failed.",
+    );
     process.exitCode = 1;
   } finally {
     try {

@@ -20,7 +20,7 @@ export function fixture(t) {
   const employeeId = id();
   const db = {
     userId, employeeId, calls: [], attempts: 0, ended: 0, holidays: [], attendance: [],
-    employee: { _id: employeeId, leaveStartDate: new Date(payload.startDate), leaveCoordinationVersion: 3 },
+    employee: { userId, _id: employeeId, leaveStartDate: new Date(payload.startDate), leaveCoordinationVersion: 3 },
     balance: { _id: id(), allocatedUnits: 16, reservedUnits: 2, consumedUnits: 4 },
     requests: [],
   };
@@ -57,18 +57,18 @@ export function fixture(t) {
     t.mock.method(model.collection, method, (...args) => {
       const options = args.at(-1);
       assert.equal(options.session ?? null, draft ? session : null);
-      if (method !== "find" && method !== "findOne") assert.ok(draft, "preview attempted a write");
+      if (method !== "find" && method !== "findOne" && method !== "countDocuments") assert.ok(draft, "preview attempted a write");
       db.calls.push(model.modelName + "." + method);
       return handle(...args);
     });
   }
   mock(Employee, "findOne", async (filter, options) => {
-    assert.ok(userId.equals(filter.userId));
+    assert.ok(db.review && !filter.userId ? employeeId.equals(filter._id) : userId.equals(filter.userId));
     if (draft) assert.equal(options.projection.leaveCoordinationVersion, 1);
     return (draft ?? db).employee;
   });
   mock(Employee, "findOneAndUpdate", async (filter, update, options) => {
-    assert.ok(userId.equals(filter.userId) && employeeId.equals(filter._id));
+    assert.ok((userId.equals(filter.userId) || (db.review && !filter.userId)) && employeeId.equals(filter._id));
     assert.equal(options.projection.leaveCoordinationVersion, 1);
     assert.equal(options.returnDocument, "after");
     assert.deepEqual(update, { $inc: { leaveCoordinationVersion: 1 } });
@@ -84,10 +84,17 @@ export function fixture(t) {
   mock(LeaveRequest, "find", (filter, options) => ({
     toArray: async () => {
       assert.ok(employeeId.equals(filter.employeeId));
+      if (filter.year) {
+        assert.deepEqual(filter, db.countFilter);
+        assert.deepEqual(options.sort, { createdAt: -1, _id: -1 });
+        assert.ok(!options.projection.chargeableDates && !options.projection.reviewRemarks);
+        const skip = options.skip ?? 0;
+        return history(filter).slice(skip, skip + options.limit);
+      }
       assert.deepEqual(filter.status.$in, ["PENDING", "APPROVED"]);
       assert.ok(!options.projection.reason);
       return (draft ?? db).requests.filter((r) => r.employeeId.equals(filter.employeeId) &&
-        filter.status.$in.includes(r.status) && r.startDate <= filter.startDate.$lte &&
+        (!filter._id || !filter._id.$ne.equals(r._id)) && filter.status.$in.includes(r.status) && r.startDate <= filter.startDate.$lte &&
         r.endDate >= filter.endDate.$gte);
     },
   }));
@@ -110,9 +117,10 @@ export function fixture(t) {
     for (const key of ["allocatedUnits", "reservedUnits", "consumedUnits"]) {
       assert.equal(filter[key], row[key]);
     }
-    assert.deepEqual(Object.keys(update.$inc), ["reservedUnits"]);
+    assert.deepEqual(Object.keys(update.$inc), db.consume ? ["reservedUnits", "consumedUnits"] : ["reservedUnits"]);
     if (db.failReserve) return null;
     draft.balance = { ...row, reservedUnits: row.reservedUnits + update.$inc.reservedUnits };
+    draft.balance.consumedUnits += update.$inc.consumedUnits ?? 0;
     if (db.corrupt) draft.balance.consumedUnits++;
     return draft.balance;
   });
@@ -121,5 +129,41 @@ export function fixture(t) {
     draft.requests.push(row);
     return { acknowledged: true, insertedId: row._id };
   });
+  function history(filter) {
+    return db.requests.filter(r => r.employeeId.equals(filter.employeeId) && r.year === filter.year &&
+      (!filter.status || r.status === filter.status) && (!filter.leaveType || r.leaveType === filter.leaveType));
+  }
+  mock(LeaveRequest, "countDocuments", async (filter) => {
+    db.countFilter = filter;
+    return history(filter).length;
+  });
+  mock(LeaveBalance, "find", (filter, options) => ({
+    toArray: async () => {
+      assert.ok(employeeId.equals(filter.employeeId));
+      assert.equal(options.limit, 4);
+      assert.deepEqual(filter.leaveType.$in, ["CASUAL", "SICK", "EARNED"]);
+      db.year = filter.year;
+      return db.rows ?? [];
+    },
+  }));
+  mock(LeaveRequest, "findOne", async (filter, options) => {
+    if (!filter.employeeId) {
+      assert.ok(db.review && draft && options.projection.employeeId);
+    } else assert.ok(employeeId.equals(filter.employeeId));
+    return (draft ?? db).requests.find(r => r._id.equals(filter._id) &&
+      (!filter.employeeId || r.employeeId.equals(filter.employeeId))) ?? null;
+  });
+  mock(LeaveRequest, "findOneAndUpdate", async (filter, update, options) => {
+    assert.equal(filter.status, "PENDING");
+    assert.ok(employeeId.equals(filter.employeeId));
+    assert.equal(options.returnDocument, "after");
+    const i = draft.requests.findIndex(r => r._id.equals(filter._id) && r.status === filter.status);
+    if (db.miss || i < 0) return null;
+    const saved = { ...draft.requests[i], ...update.$set };
+    draft.requests[i] = saved;
+    if (db.badState) saved.reason = "Overwritten";
+    return saved;
+  });
+  db.mock = mock;
   return db;
 }

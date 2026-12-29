@@ -52,7 +52,7 @@ async function request(path, expected, options = {}) {
   }
   if (options.body !== undefined) headers["content-type"] = options.type ?? "application/json";
   const response = await fetch("http://127.0.0.1:" + server.address().port + "/api/v1/leaves" + path, {
-    method: path.startsWith("/types") ? "GET" : "POST", headers, body: options.body,
+    method: options.method ?? (path.startsWith("/types") ? "GET" : "POST"), headers, body: options.body,
   });
   const result = await response.json();
   assert.equal(response.status, expected, result.message);
@@ -120,4 +120,50 @@ test("missing employee and unsupported transactions fail safely", async (t) => {
   db.unsupported = true;
   await request("", 503, { body });
   assert.equal(db.requests.length, 0);
+});
+
+const get = { method: "GET" };
+const patch = { method: "PATCH" };
+const cancel = PERMISSIONS.LEAVE_CANCEL_OWN;
+
+test("new routes require their own permissions before validation", async t => {
+  const db = setup(t, [create]);
+  for (const path of ["", "/balances", "/bad"]) {
+    await request(path, 401, { ...get, auth: false });
+    await request(path, 403, get);
+  }
+  await request("/bad/cancel", 401, { ...patch, auth: false });
+  await request("/bad/cancel", 403, { ...patch, body: "{" });
+  assert.deepEqual(db.calls, []);
+});
+
+test("read and cancel contracts, safe ownership, static routes, validation and replay", async t => {
+  const db = setup(t, [read, create, cancel]);
+  const key = "/" + (await request("", 201, { body })).data.request.id;
+  const path = key + "/cancel";
+  await request("/balances", 200, get);
+  await request("?year=2027", 200, get);
+  await request(key, 200, get);
+  for (const bad of ["/bad", "/balances?year=2027&year=2027", "?status[]=PENDING",
+    "?page=1&page=2", key + "?employeeId=x"]) await request(bad, 400, get);
+  for (const bad of ["null","[]","1","false","{", '{"cancelledBy":"other"}','{"status":"CANCELLED"}']) {
+    await request(path, 400, { ...patch, body: bad });
+  }
+  await request(path, 415, { ...patch, body: "x", type: "text/plain" });
+  await request(path, 413, { ...patch, body: "x".repeat(17000) });
+  await request(path + "?year=2027", 400, patch);
+  await request("/bad/cancel", 400, patch);
+  const other = new mongoose.Types.ObjectId();
+  db.requests.push({ ...db.requests[0], _id: other, employeeId: other });
+  for (const target of [other, new mongoose.Types.ObjectId()]) {
+    const missing = await request("/" + target, 404, get);
+    assert.deepEqual(await request("/" + target + "/cancel", 404, patch), missing);
+  }
+  for (const action of ["approve", "reject"]) await request(key + "/" + action, 404, patch);
+  const result = await request(path, 200, patch);
+  assert.equal(result.data.request.status, "CANCELLED");
+  assert.doesNotMatch(JSON.stringify(result), /cancelledBy|reviewedBy|policySnapshot|employeeId|__v/);
+  await request(path, 409, { ...patch, body: "{}" });
+  db.unsupported = true;
+  await request(path, 503, patch);
 });

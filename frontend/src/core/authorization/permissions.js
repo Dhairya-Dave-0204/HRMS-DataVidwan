@@ -18,6 +18,7 @@ export const PERMISSIONS = Object.freeze({
   // Leave
   LEAVE_READ_OWN: "leave:read:own",
   LEAVE_CREATE_OWN: "leave:create:own",
+  LEAVE_CANCEL_OWN: "leave:cancel:own",
 
   // Daily work report
   WORK_REPORT_READ_OWN: "work-report:read:own",

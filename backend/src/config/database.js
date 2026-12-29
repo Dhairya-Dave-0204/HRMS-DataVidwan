@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import dns from "node:dns";
+import { configureDatabaseDns, databaseOptions } from "#src/config/databaseSetup";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { env } from "#src/config/environment";
@@ -8,10 +8,7 @@ const MAX_ATTEMPTS = 5;
 const INITIAL_RETRY_DELAY = 2000;
 const MAX_RETRY_DELAY = 15000;
 
-// Temporary DNS workaround for local development
-if (env.NODE_ENV === "development") {
-  dns.setServers(["8.8.8.8", "8.8.4.4"]);
-}
+configureDatabaseDns(env.NODE_ENV);
 
 // Disable Mongoose query buffering
 mongoose.set("bufferCommands", false);
@@ -57,13 +54,7 @@ export const connectDB = async ({ signal } = {}) => {
         `[Database] Connecting to MongoDB (${attempt}/${MAX_ATTEMPTS})...`,
       );
 
-      await mongoose.connect(env.MONGO_URI, {
-        serverSelectionTimeoutMS: 10000,
-        connectTimeoutMS: 10000,
-        maxPoolSize: 10,
-        minPoolSize: 0,
-        maxIdleTimeMS: 60000,
-      });
+      await mongoose.connect(env.MONGO_URI, databaseOptions());
 
       signal?.throwIfAborted();
 

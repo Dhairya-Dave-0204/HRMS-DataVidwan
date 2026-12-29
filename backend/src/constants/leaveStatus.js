@@ -1,0 +1,12 @@
+export const LEAVE_STATUS = Object.freeze({
+  PENDING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  CANCELLED: "CANCELLED",
+});
+
+export const LEAVE_DURATION_TYPES = Object.freeze({
+  FULL_DAY: "FULL_DAY",
+  FIRST_HALF: "FIRST_HALF",
+  SECOND_HALF: "SECOND_HALF",
+});

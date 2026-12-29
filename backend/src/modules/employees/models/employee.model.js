@@ -85,6 +85,21 @@ const employeeSchema = new mongoose.Schema(
       validate: { validator: isCanonicalDate, message: "Expected a UTC-midnight calendar date." },
     },
 
+    leaveStartDate: {
+      type: Date,
+      default: null,
+      set: calendarDate,
+      validate: { validator: isCanonicalDate, message: "Expected a UTC-midnight calendar date." },
+    },
+
+    leaveCoordinationVersion: {
+      type: Number,
+      cast: false,
+      select: false,
+      default: 0,
+      validate: (value) => Number.isSafeInteger(value) && value >= 0,
+    },
+
     dateOfBirth: {
       type: Date,
       default: null,

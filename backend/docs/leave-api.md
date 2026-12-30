@@ -1,4 +1,4 @@
-# Employee Leave API - Stages 10C through 10E
+# Employee Leave API - Stages 10C through 10H
 
 Use Bearer authentication. Routes return Cache-Control no-store and reject unsupported query parameters.
 The server takes the employee identity from the authenticated user. No employee selector is accepted.
@@ -283,21 +283,422 @@ later changes to holidays, weekdays and eligibility.
   administrative metric cannot infer morning or afternoon work from one session or determine payroll.
   Existing working-duration and classification counters retain their definitions.
 
-### Stage 10G frontend requirements
+### Stage 10G and 10H verification
 
-Under frontend/src/employee/attendance, add ON_LEAVE to data/attendance.js with a label and
-style for the calendar, legend and DayDetails. utils/calendar.js currently rejects unknown
-classifications in validEntry, so a month containing ON_LEAVE fails validation. Keep it out
-of finalized work classifications. Require null attendance and full leave for ON_LEAVE.
-todaySnapshot tolerates the extra field. Validate nullable coverage, ordered segments,
-paid/unpaid splits and totals in both response paths. The current metrics list ignores new
-fields. Validate onLeaveDays as an integer and the other four as nonnegative half-day multiples.
-Include onLeaveDays once when reconciling classification counts. Update ClockControls.jsx
-with the unavailable reason and coverage display, retain server action flags, and refresh
-today/history after conflicts. Show segments independently of attendance in DayDetails.jsx
-and AttendanceCalendar.jsx. Extend AttendanceSummary.jsx with distinct classification,
-entitlement and partial absence metrics. Add frontend contract fixtures and regression tests.
-No frontend integration or live compatibility verification has been performed here.
+The employee Leave UI and Attendance integration are in place. Stage 10G manual browser
+verification and the ordinary Stage 10F employee Postman flows were reported by the developer.
+Stage 10H ran 307 backend Node tests including the Holiday suite, 28 authentication checks
+and 83 frontend tests. All 418 passed, with no failed or skipped tests. Lint and build passed.
+The parallel frontend run reported a DevFrame port 9777 conflict. Serial execution passed cleanly.
+91 selected tests passed in each of Asia/Kolkata, UTC and America/Los_Angeles (repeats excluded).
+The 13 additions are 11 mocked lifecycle/rollback tests in leaveClosure.test.js and two pure
+guard tests in leaveReplicaGuard.test.js. No actual database or live collection runs occurred.
+
+The new HTTP tests reuse leaveFixture.js and mock persistence. They exercise application and
+internal review through the lifecycle, reconcile balances and check Attendance results.
+They do not prove replica isolation. Future HR integration must authorize reviewers and scope
+their access before invoking the internal services, enforce independent review and preserve
+transactional rechecks. No public review endpoint exists. Calendar edits can change derived
+day labels. Stored charges and session policy remain historical evidence. Future holiday writes
+need coordination with concurrent applications and reviews. A single session cannot establish
+which half was worked.
+
+### Developer checklist for Stage 10F folder 06 (requests 41-48)
+
+The collection export was unavailable. The range below identifies the folder only. Match each
+request by its actual script guard and label before running. Individual numbers are unconfirmed.
+Do not run all modes together. All rows passed with mocks and remain pending live.
+
+Use leaveWriteTest=NO, leaveApprovedFixtureTest=YES, approvedFixtureDate=YYYY-MM-DD,
+approvedFixtureCoverage from the table, and attendanceWriteTest=NO. Confirm the signed-in
+employee owns the existing approved fixture. Read the correct history month (200), verify
+segments, paid/unpaid totals and classification, and check today (200) if dates match.
+
+| Fixture | Mode | Requests | Expected read state | Optional write on clean eligible today |
+| --- | --- | --- | --- | --- |
+| A paid full | FULL_DAY | 41-48 matching guards | ON_LEAVE, paid 1 | 409, no row |
+| B paid first | HALF_DAY | 41-48 matching guards | first 0.5 | 201 open, 200 close |
+| C paid second | HALF_DAY | 41-48 matching guards | second 0.5 | 201 open, 200 close |
+| D opposite paid | COMBINED | 41-48 matching guards | ON_LEAVE, paid 1, two ordered halves | 409, no row |
+| E paid and unpaid | COMBINED | 41-48 matching guards | ON_LEAVE, 0.5 each | 409, no row |
+| F approved and pending | HALF_DAY | 41-48 matching guards | only approved half visible | 201 open, 200 close |
+| G half with PRESENT | HALF_DAY | 41-48 matching reads | PRESENT plus 0.5 leave | none |
+| H past working half without session | HALF_DAY | 41-48 matching reads | ABSENT, uncovered 0.5 | none |
+
+Only after explicit approval on a disposable employee with no session today, enable
+attendanceWriteTest=YES for the intended clock operation. Even an expected conflict is a
+write attempt. Read back state, check the same session closed or no row appeared and leave
+is unchanged. Never retry ambiguous outcomes automatically. Reset both opt-in flags to NO
+even after failure. No live fixture creation is authorized here.
+
+### Disposable replica procedure for Stage 10H
+
+From backend, node src/tests/leaveReplica.js --plan lists the 17 Stage 10H races in brief
+order. The broader historical checklist below is separate. Cases 3/4 use sufficient/scarce
+funds. Cases 12-14 use full, single half and completing opposite half. Case 16 also races
+two completions. A start barrier releases the contenders. Each case checks outcomes and
+reads persisted requests, balance, employee version and attendance independently.
+
+### Stage 10H.1 — Ubuntu Virtual Machine Approach
+
+Proposed, pending approval and actual guest verification. Windows 10 stays unchanged until
+separate hypervisor approval. Oracle VirtualBox 7.2.24 Windows x64 base installer
+https://download.virtualbox.org/virtualbox/7.2.24/VirtualBox-7.2.24-175303-Win.exe
+requires elevation and drivers. Verify Oracle signature and SHA256SUMS first. Avoid bridged
+and host-only adapters, USB integration and Extension Pack. Stop if a reboot is requested.
+No automatic startup. Obtain separate approval for the ISO and guest downloads.
+
+From https://releases.ubuntu.com/24.04/ obtain ubuntu-24.04.5-live-server-amd64.iso,
+SHA256SUMS and SHA256SUMS.gpg. Follow https://ubuntu.com/tutorials/how-to-verify-ubuntu
+to authenticate the image signing key via its full fingerprint. From that download folder
+use the bundled Git GPG with a separate temporary keyring containing only the verified key.
+
+~~~powershell
+& 'C:\Program Files\Git\usr\bin\gpg.exe' --homedir $keyring --verify SHA256SUMS.gpg SHA256SUMS
+if ($LASTEXITCODE) { throw 'Signature failure' }
+$iso = 'ubuntu-24.04.5-live-server-amd64.iso'
+$matchesForIso = @(Get-Content SHA256SUMS | Where-Object { $_.EndsWith($iso) })
+if ($matchesForIso.Count -ne 1 -or (Get-FileHash $iso).Hash -ne $matchesForIso[0].Substring(0,64)) { throw 'ISO hash failure' }
+~~~
+
+Create HRMS-Test-Environment in D:\HRMS-VMs using Ubuntu 64-bit, skip unattended setup,
+2 virtual CPUs, 4096 MB, one new 25 GB dynamic VDI, NAT only, no forwarding, clipboard,
+drag-and-drop, shares or physical disks. Close excess host apps before starting. Boot ISO,
+select Server without desktop, standard GA kernel, use only the new virtual disk, create
+hrmstest with a unique guest password, skip SSH and optional snaps, eject ISO and reboot
+the guest. Start later via VirtualBox Manager. Check before installing anything in guest.
+
+~~~bash
+set -euo pipefail
+umask 077
+cat /etc/os-release
+uname -rm
+grep -qw avx /proc/cpuinfo
+free -h
+df -h "$HOME"
+timedatectl
+ip -br address
+ip route
+command -v apt python3 ss
+~~~
+
+Require Noble amd64 with AVX, correct time (UTC fine), and compatible kernel. Prefer
+6.8 GA. Check https://www.mongodb.com/docs/manual/release-notes/8.0/ for kernel caveats.
+Only in the approved guest, use the signed Noble repository documented at
+https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-ubuntu/ . Extract only
+mongod from the authenticated package so no default service is installed.
+
+~~~bash
+mkdir -p "$HOME/hrms-tools"
+cd "$HOME/hrms-tools"
+sudo apt-get update
+sudo apt-get install --no-install-recommends curl ca-certificates gnupg xz-utils libcurl4t64 libssl3t64
+curl -fsSLo server.asc https://pgp.mongodb.com/server-8.0.asc
+gpg --show-keys --fingerprint server.asc
+# Pause and verify the MongoDB 8.0 signing fingerprint independently before trusting it.
+gpg --dearmor -o server.gpg server.asc
+sudo install -m 644 server.gpg /usr/share/keyrings/mongodb-server-8.0.gpg
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+sudo apt-get update
+apt-cache policy mongodb-org-server
+apt-get download mongodb-org-server=8.0.40
+dpkg-deb -x mongodb-org-server_8.0.40_amd64.deb extracted
+install -D -m 755 extracted/usr/bin/mongod mongodb/bin/mongod
+ldd mongodb/bin/mongod
+# Stop for any missing library, unsupported kernel or unexpected release.
+mongodb/bin/mongod --version
+nodefile=node-v22.23.2-linux-x64.tar.xz
+base=https://nodejs.org/dist/v22.23.2
+curl -fsSLO "$base/$nodefile"
+curl -fsSLO "$base/SHASUMS256.txt"
+grep -F "  $nodefile" SHASUMS256.txt | sha256sum -c -
+tar -xf "$nodefile"
+export PATH="$HOME/hrms-tools/node-v22.23.2-linux-x64/bin:$PATH"
+node -v
+npm -v
+~~~
+
+Transfer the reviewed tar and manifest only via a temporary read-only virtual optical
+image (VirtualBox virtual ISO builder). Never share the project root. Compare the archive
+hash against Get-FileHash on Windows before extracting into a new guest directory.
+The closure test and fixture are included as references only. The app and database startup
+graph is intentionally excluded. Only run the replica guard test in this subset.
+
+~~~bash
+sudo mkdir -p /mnt/hrms
+sudo mount -o ro /dev/sr0 /mnt/hrms
+sha256sum /mnt/hrms/backend.tar
+# Compare with Windows before continuing.
+mkdir "$HOME/backend"
+cd "$HOME/backend"
+tar -xf /mnt/hrms/backend.tar
+sha256sum -c /mnt/hrms/manifest.sha256
+sudo umount /mnt/hrms
+npm ci --ignore-scripts --no-audit --no-fund
+npm ls mongoose mongodb
+node --test src/tests/leaveReplicaGuard.test.js
+node src/tests/leaveReplica.js --plan
+~~~
+
+Eject transfer media. Disconnect the NAT cable in VirtualBox before database work.
+Reconnect NAT only for approved maintenance with mongod stopped. Never forward 49197.
+For future sync rebuild from the current Windows files listed in manifest.sha256, reviewing
+any changed imports first. From backend in PowerShell use the following with a new empty
+output directory in $out and the previously approved manifest path in $previous.
+
+~~~powershell
+$files = Get-Content $previous | ForEach-Object { ($_ -split '  ',2)[1] }
+if ($files | Where-Object { $_ -notmatch '^(src/[a-zA-Z0-9_./-]+\.js|package(-lock)?\.json|docs/leave-api\.md)$' -or $_.Contains('..') }) { throw 'Review manifest' }
+$files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash.ToLower() + '  ' + $_ } | Set-Content "$out\manifest.sha256" -Encoding ascii
+tar.exe -cf "$out\backend.tar" -- $files
+if ($LASTEXITCODE) { throw 'Archive failed' }
+Get-FileHash "$out\backend.tar"
+~~~
+
+Run as hrmstest in the same Bash session. Confirm only loopback connectivity and no
+default route. Use a fresh plan per launch. Preparation creates a private directory and
+plan only. The launch records the exact child PID, boot ID, path and start tick.
+
+~~~bash
+ip -br address
+ip route
+ip -6 route
+ip link show lo
+test -z "$(ss -H -ltn 'sport = :49197')"
+test -z "${MONGO_URI+x}${MONGODB_URI+x}"
+plan=$(node src/tests/leaveReplica.js --prepare)
+field() { node -p 'JSON.parse(process.argv[1])[process.argv[2]]' "$plan" "$1"; }
+run=$(field run)
+uri=$(field uri)
+folder=$(field folder)
+rs=$(field set)
+export NODE_ENV=test HRMS_10H_RUN="$run" HRMS_10H_URI="$uri" HRMS_10H_OPT_IN=DISPOSABLE_ONLY
+exe="$HOME/hrms-tools/mongodb/bin/mongod"
+"$exe" --dbpath "$folder" --logpath "$folder/mongod.log" --bind_ip 127.0.0.1 --port 49197 --replSet "$rs" &
+child=$!
+node --input-type=module - "$child" "$exe" <<'JS'
+import {checkInput,linuxStart} from './src/tests/leaveReplica.js';
+import {readFileSync,writeFileSync} from 'node:fs';
+const pid=Number(process.argv[2]), exe=process.argv[3];
+const started=linuxStart(readFileSync('/proc/'+pid+'/stat','utf8'));
+const boot=readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();
+writeFileSync(checkInput(process.env).folder+'/hrms-owner.json',JSON.stringify({pid,exe,started,boot}),{flag:'wx'});
+JS
+# Wait for startup, inspect the dedicated log if necessary.
+ss -ltnp 'sport = :49197'
+node src/tests/leaveReplica.js --owner
+~~~
+
+Only after ownership passes, initialize once. The direct client omits the set option
+only for the uninitialized handshake. Verify process, directory and replica configuration
+before initiating. Never replace a failed check with a different URI.
+
+~~~bash
+node --input-type=module <<'JS'
+import {checkOwner,checkInput} from './src/tests/leaveReplica.js';
+import mongoose from 'mongoose';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const t=checkInput(process.env);
+await checkOwner(t);
+const client=new mongoose.mongo.MongoClient(t.uri.replace('replicaSet='+t.set+'&',''),{serverSelectionTimeoutMS:5000});
+try {
+  await client.connect();
+  const admin=client.db('admin');
+  const {parsed:p}=await admin.command({getCmdLineOpts:1});
+  assert.equal(p.storage.dbPath,t.folder);
+  assert.equal(p.replication.replSet,t.set);
+  assert.equal(p.net.bindIp,'127.0.0.1');
+  assert.equal(p.net.port,49197);
+  const hello=await admin.command({hello:1});
+  assert.ok(hello.isreplicaset && !hello.setName);
+  assert.equal((await admin.command({serverStatus:1})).pid,JSON.parse(readFileSync(t.folder+'/hrms-owner.json')).pid);
+  await checkOwner(t);
+  await admin.command({replSetInitiate:{_id:t.set,members:[{_id:0,host:'localhost:49197'}]}});
+} finally { await client.close(); }
+JS
+# Wait for election. Retry only readiness if electing.
+node src/tests/leaveReplica.js --ready
+node --test src/tests/leaveReplicaGuard.test.js
+ps -p "$child" -o pid,rss,%cpu
+df -h "$folder"
+free -h
+~~~
+
+Stop here for 10H.1. Only after separate 10H.2 approval repeat --owner and --ready on
+a working day before 23:00 Asia/Kolkata and invoke node src/tests/leaveReplica.js --run
+once. Expect 17 passes. No API forwarding or Stage 10H.3 business fixtures here.
+
+For graceful shutdown pin the original process before rechecking the listener. Keep
+the shell and variables until exit. Never signal a stale PID.
+
+~~~bash
+python3 - "$child" <<'PY'
+import os, signal, subprocess, sys, json
+from pathlib import Path
+pid=int(sys.argv[1])
+fd=os.pidfd_open(pid)
+plan=json.loads(subprocess.check_output(['node','--input-type=module','-e',
+  'import {checkInput} from "./src/tests/leaveReplica.js";console.log(JSON.stringify(checkInput(process.env)))']))
+if json.loads((Path(plan['folder'])/'hrms-owner.json').read_text())['pid'] != pid:
+    raise RuntimeError('wrong child')
+subprocess.run(['node','src/tests/leaveReplica.js','--owner'],check=True)
+signal.pidfd_send_signal(fd,signal.SIGTERM)
+PY
+wait "$child"
+test -z "$(ss -H -ltn 'sport = :49197')"
+sudo poweroff
+~~~
+
+Restart via VirtualBox Manager, restore PATH and cd ~/backend, verify network isolation,
+repeat planning and launch with a fresh run. Never repoint old ownership files. After
+shutdown retain data unless explicitly removing the exact canonical run folder whose
+plan, owner and run match. Reject symlinks. Discard only reviewed transfer artifacts
+after hash verification. Preserve the VM for future isolated testing. Never remove a VM
+without separate approval.
+
+
+#### Historical Windows PowerShell 5.1 reference
+
+Windows 10 is outside the supported native MongoDB target for this plan. Do not use this procedure on this host. Ubuntu above is the selected approach.
+
+No server, shell, Docker CLI or reusable replica was found. The five offline guards and
+17-case plan passed. Actual process checks and topology are pending. Use a dedicated trusted
+local machine with no forwarding or untrusted local users. This instance has no authentication.
+After separate download approval obtain a compatible Windows x64 Community Server ZIP from
+https://www.mongodb.com/try/download/community and verify its published SHA-256. Check OS
+and CPU compatibility first. If unsupported, stop. No service, PATH change or mongosh needed.
+Reserve a few GB of free disk and RAM for a small local run. The following commands assume
+a fresh PowerShell window. Keep it open to retain the process handle.
+
+~~~powershell
+Set-Location 'D:\VS Code\HRMS_DataVidwan\backend'
+$ErrorActionPreference = 'Stop'
+node -v
+npm.cmd -v
+Get-Command mongod,mongosh,docker -ErrorAction SilentlyContinue
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 49197
+node --check src/tests/leaveReplica.js
+node --check src/tests/leaveReplicaGuard.test.js
+node --test src/tests/leaveReplicaGuard.test.js
+node src/tests/leaveReplica.js --plan
+~~~
+
+Only after approval, save the official ZIP as Downloads\hrms-mongo.zip. Use fresh storage.
+
+~~~powershell
+$zip = "$HOME\Downloads\hrms-mongo.zip"
+$hash = Read-Host 'Published SHA256'
+if ($hash -notmatch '^[0-9a-fA-F]{64}$' -or (Get-FileHash $zip).Hash -ne $hash) { throw 'Hash mismatch' }
+$bin = Join-Path $env:LOCALAPPDATA 'hrms10h-tools'
+if (Test-Path $bin) { throw 'Tools folder already exists' }
+Expand-Archive -LiteralPath $zip -DestinationPath $bin
+$servers = @(Get-ChildItem $bin -Recurse -Filter mongod.exe -File)
+if ($servers.Count -ne 1) { throw 'Expected one server' }
+$exe = $servers[0].FullName
+& $exe --version
+if ($LASTEXITCODE) { throw 'Incompatible server' }
+if ((Test-Path Env:MONGO_URI) -or (Test-Path Env:MONGODB_URI)) { throw 'Use a clean shell' }
+if (@(Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 49197).Count) { throw 'Port occupied' }
+$plan = node src/tests/leaveReplica.js --prepare | ConvertFrom-Json
+if ($LASTEXITCODE -or $plan.run -notmatch '^[a-f0-9]{24}$') { throw 'Preparation failed' }
+$env:NODE_ENV = 'test'
+$env:HRMS_10H_RUN = $plan.run
+$env:HRMS_10H_URI = $plan.uri
+$env:HRMS_10H_OPT_IN = 'DISPOSABLE_ONLY'
+$folder = $plan.folder
+$arguments = '--dbpath "{0}" --logpath "{0}\mongod.log" --bind_ip 127.0.0.1 --port 49197 --replSet {1}' -f $folder,$plan.set
+$server = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+$owner = @{ pid=$server.Id; started=$server.StartTime.ToUniversalTime().Ticks.ToString(); exe=$exe }
+$ownerFile = Join-Path $folder 'hrms-owner.json'
+New-Item -ItemType File -Path $ownerFile -Value ($owner | ConvertTo-Json -Compress) | Out-Null
+~~~
+
+Preparation only creates a random temp folder and hrms-plan.json. The separate launch records
+PID, executable and start ticks. Wait for the listener. If ownership fails, stop and inspect
+the recorded process and dedicated mongod.log. Never initialize another listener.
+
+~~~powershell
+function Confirm-HrmsReplicaOwner {
+    if ($server.HasExited -or $server.Id -ne $owner.pid) { throw 'Original server gone' }
+    node src/tests/leaveReplica.js --owner
+    if ($LASTEXITCODE) { throw 'Ownership failed' }
+}
+Confirm-HrmsReplicaOwner
+@'
+import { checkInput } from "./src/tests/leaveReplica.js";
+import mongoose from "mongoose";
+import assert from "node:assert/strict";
+const t = checkInput(process.env);
+const client = new mongoose.mongo.MongoClient(t.uri.replace("replicaSet="+t.set+"&",""), {serverSelectionTimeoutMS:5000});
+try {
+  await client.connect();
+  const admin = client.db("admin");
+  const {parsed:p} = await admin.command({getCmdLineOpts:1});
+  assert.equal(p.storage.dbPath,t.folder);
+  assert.equal(p.replication.replSet,t.set);
+  assert.equal(p.net.bindIp,"127.0.0.1");
+  assert.equal(p.net.port,49197);
+  const hello = await admin.command({hello:1});
+  assert.ok(hello.isreplicaset && !hello.setName);
+  await admin.command({replSetInitiate:{_id:t.set,members:[{_id:0,host:"localhost:49197"}]}});
+} finally { await client.close(); }
+'@ | node --input-type=module
+if ($LASTEXITCODE) { throw 'Inspect initialization before proceeding' }
+~~~
+
+After election, run the metadata check. It requires the exact replica name, single member,
+primary, session support, matching storage and only system databases. It closes the client
+without creating collections. If still electing repeat only the readiness check.
+
+~~~powershell
+node src/tests/leaveReplica.js --ready
+if ($LASTEXITCODE) { throw 'Replica not ready' }
+~~~
+
+**Stage 10H.2 only**, after approval, on a working day before 23:00 IST, repeat readiness
+and then run the following once. This creates a lock, collections, indexes and fixtures.
+
+~~~powershell
+node src/tests/leaveReplica.js --run
+~~~
+
+Expect 17 PASS lines and exit zero. Never repeat a used run. Keep the isolated process
+running only during supervised work. For shutdown in the original shell use the recorded
+process handle and validate the connected PID before issuing a graceful shutdown.
+
+~~~powershell
+Confirm-HrmsReplicaOwner
+@'
+import mongoose from "mongoose";
+import {checkInput} from "./src/tests/leaveReplica.js";
+import {readFile} from "node:fs/promises";
+import assert from "node:assert/strict";
+const t = checkInput(process.env);
+const owner = JSON.parse(await readFile(t.folder+"/hrms-owner.json","utf8"));
+const client = new mongoose.mongo.MongoClient(t.uri,{serverSelectionTimeoutMS:5000});
+try {
+  await client.connect();
+  const admin = client.db("admin");
+  assert.equal((await admin.command({serverStatus:1})).pid,owner.pid);
+  assert.equal((await admin.command({hello:1})).setName,t.set);
+  try { await admin.command({shutdown:1}); }
+  catch (e) { if (!(e instanceof mongoose.mongo.MongoNetworkError)) throw e; }
+} finally { await client.close(); }
+'@ | node --input-type=module
+if ($LASTEXITCODE -or !$server.WaitForExit(60000)) { throw 'Inspect original server' }
+~~~
+
+Confirm the port is free. For a restart prefer a new run with the verified executable,
+starting at the clean-shell checks. Never reuse old markers. No automated deletion.
+After shutdown verify the canonical temp directory equals hrms10h_ plus the recorded run,
+the plan URI and set match, and the owner file matches the stopped process. Reject junctions,
+symlinks and uncertain paths. Retain the directory on any discrepancy. Only the exact
+generated folder may be discarded manually. Never drop databases or stop services.
+
+For read-only query review on representative isolated data, use explain("executionStats")
+on owned history, overlap and monthly approved filters with their actual sorts and limits.
+Check index scans, blocking sorts and examined/returned ratios before proposing new indexes.
 
 ## Pending replica-set verification
 

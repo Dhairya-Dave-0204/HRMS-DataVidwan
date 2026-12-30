@@ -22,6 +22,8 @@ export const PERMISSIONS = Object.freeze({
 
   // Daily work report
   WORK_REPORT_READ_OWN: "work-report:read:own",
+  WORK_REPORT_UPDATE_OWN: "work-report:update:own",
+  WORK_REPORT_SUBMIT_OWN: "work-report:submit:own",
   WORK_REPORT_CREATE_OWN: "work-report:create:own",
 });
 

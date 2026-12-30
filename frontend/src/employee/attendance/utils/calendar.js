@@ -72,6 +72,39 @@ function validDate(data, date) {
   );
 }
 
+export function validCoverage(leave) {
+  if (leave === null) return true;
+  if (!Array.isArray(leave?.segments)) return false;
+  const { coverage, segments, approvedDays, paidDays, unpaidDays } = leave;
+  const slots = segments.map((item) => item?.durationType).join(",");
+  if (coverage === "FULL_DAY") {
+    if (
+      approvedDays !== 1 ||
+      !["FULL_DAY", "FIRST_HALF,SECOND_HALF"].includes(slots)
+    )
+      return false;
+  } else if (
+    coverage !== "HALF_DAY" ||
+    approvedDays !== 0.5 ||
+    !["FIRST_HALF", "SECOND_HALF"].includes(slots)
+  )
+    return false;
+  if (
+    !segments.every(
+      (s) =>
+        ["CASUAL", "SICK", "EARNED", "UNPAID"].includes(s.leaveType) &&
+        typeof s.isPaid === "boolean" &&
+        s.days === (s.durationType === "FULL_DAY" ? 1 : 0.5),
+    )
+  )
+    return false;
+  return (
+    paidDays ===
+      segments.reduce((sum, item) => sum + (item.isPaid ? item.days : 0), 0) &&
+    paidDays + unpaidDays === approvedDays
+  );
+}
+
 export function todaySnapshot(data) {
   const record = data?.attendance;
   const completed = data?.status === "COMPLETED";
@@ -86,6 +119,8 @@ export function todaySnapshot(data) {
           : record.classification === null);
   if (
     !validSession ||
+    !validCoverage(data.leave) ||
+    (data.canClockIn && data.leave?.coverage === "FULL_DAY") ||
     !validDate(data, data.date) ||
     typeof data.canClockIn !== "boolean" ||
     typeof data.canClockOut !== "boolean" ||
@@ -102,6 +137,7 @@ export function todaySnapshot(data) {
 
 const metrics = [
   "workingDays",
+  "onLeaveDays",
   "presentDays",
   "halfDays",
   "absentDays",
@@ -119,6 +155,9 @@ const metrics = [
 function validEntry(entry, date) {
   if (
     entry?.date !== date ||
+    !validCoverage(entry.leave) ||
+    (entry.classification === "ON_LEAVE" &&
+      entry.leave?.coverage !== "FULL_DAY") ||
     !Object.hasOwn(statuses, entry.classification) ||
     typeof entry.isEligible !== "boolean" ||
     !dayTypes.includes(entry.dayType)
@@ -154,6 +193,34 @@ export function validateHistory(data, requested) {
     calendar.length !== length ||
     statistics?.totalDays !== length ||
     !metrics.every((key) => count(statistics[key])) ||
+    ![
+      "approvedLeaveDays",
+      "paidLeaveDays",
+      "unpaidLeaveDays",
+      "uncoveredAbsenceDays",
+    ].every(
+      (key) =>
+        typeof statistics[key] === "number" &&
+        count(statistics[key] * 2) &&
+        statistics[key] <= length,
+    ) ||
+    statistics.approvedLeaveDays !==
+      statistics.paidLeaveDays + statistics.unpaidLeaveDays ||
+    statistics.onLeaveDays !==
+      calendar.filter((entry) => entry?.classification === "ON_LEAVE").length ||
+    [
+      "presentDays",
+      "halfDays",
+      "absentDays",
+      "insufficientHoursDays",
+      "incompleteDays",
+      "activeDays",
+      "holidays",
+      "weeklyOffs",
+      "pendingWorkingDays",
+      "notEligibleDays",
+      "onLeaveDays",
+    ].reduce((total, key) => total + statistics[key], 0) !== length ||
     !calendar.every((entry, index) =>
       validEntry(entry, prefix + "-" + pad(index + 1)),
     )

@@ -1,4 +1,4 @@
-import { LEAVE_BALANCE_ROWS, totals } from "@/employee/leaves/data/leaves";
+import { days } from "@/employee/leaves/utils/leaveRequests";
 import { upcomingHolidays } from "@/employee/holidays/data/holidays";
 import {
   CalendarCheck,
@@ -28,18 +28,10 @@ const DASHBOARD_SECTIONS = [
   {
     id: "leave-balance",
     title: "Leave Balance",
-    metric: totals.left + " Days Left",
-    subtitle: "Casual, Sick & Earned leaves",
-    badge: "Available",
     icon: CalendarDays,
     route: "/employee/leaves",
     routeLabel: "Manage Leaves",
     detailsTitle: "Available Leave Breakdown",
-    items: LEAVE_BALANCE_ROWS.map((row) => ({
-      label: row.type,
-      value: row.left + " Days",
-      status: row.left ? "Available" : "Used",
-    })),
   },
   {
     id: "daily-report",
@@ -87,11 +79,41 @@ const DASHBOARD_SECTIONS = [
   },
 ];
 
-export function getDashboardSections(today) {
+export function getDashboardSections(today, leave) {
   const upcoming = upcomingHolidays(today, 3);
   const next = upcoming[0];
   return [
-    ...DASHBOARD_SECTIONS,
+    ...DASHBOARD_SECTIONS.flatMap((section) => {
+      if (section.id !== "leave-balance") return [section];
+      if (!leave) return [];
+      const data = leave.data;
+      return [
+        {
+          ...section,
+          metric: leave.loading
+            ? "Loading..."
+            : days(data?.summary.totalAvailableDays),
+          subtitle: data
+            ? data.year + " paid leave available"
+            : leave.error || "Annual paid leave",
+          badge: leave.loading
+            ? "Loading"
+            : !data
+              ? "Unavailable"
+              : data.summary.isFullyProvisioned
+                ? "Available"
+                : "Partial",
+          items:
+            data?.balances
+              .filter((row) => row.isPaid)
+              .map((row) => ({
+                label: row.name,
+                value: days(row.availableDays),
+                status: row.isProvisioned ? "Available" : "Not provisioned",
+              })) ?? [],
+        },
+      ];
+    }),
     {
       id: "upcoming-holidays",
       title: "Upcoming Holidays",

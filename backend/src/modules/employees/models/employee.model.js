@@ -81,6 +81,10 @@ const employeeSchema = new mongoose.Schema(
       default: null,
     },
 
+    joiningDate: {
+      type: Date, default: null, set: calendarDate, validate: isCanonicalDate,
+    },
+
     attendanceStartDate: {
       type: Date,
       default: null,

@@ -1,5 +1,11 @@
+import { hasPermission, PERMISSIONS } from "@/core/authorization/permissions";
+import { useLeaveData } from "@/employee/leaves/hooks/useLeaveData";
+import { getLeaveBalances } from "@/employee/leaves/services/leaveService";
 import { useAuth } from "@/core/auth/useAuth";
-import { readReports, summarizeReports } from "@/employee/daily-work-report/utils/reports";
+import {
+  readReports,
+  summarizeReports,
+} from "@/employee/daily-work-report/utils/reports";
 import { useState } from "react";
 import { getDashboardSections } from "@/employee/dashboard/config/dashboard.config";
 
@@ -20,10 +26,11 @@ export default function useDashboard() {
   const [reports] = useState(() => readReports(user.id));
   const dailyReportSummary = summarizeReports(reports, todayIso);
 
-  const sections = getDashboardSections(todayIso);
+  const readLeave = hasPermission(user, PERMISSIONS.LEAVE_READ_OWN);
+  const leave = useLeaveData(getLeaveBalances, undefined, readLeave && user.id);
+  const sections = getDashboardSections(todayIso, readLeave ? leave : null);
   const activeSection =
-    sections.find((section) => section.id === selectedSectionId) ||
-    sections[0];
+    sections.find((section) => section.id === selectedSectionId) || sections[0];
 
   const sectionItems =
     activeSection.id === "attendance"
@@ -31,7 +38,11 @@ export default function useDashboard() {
           {
             label: "Check-in Today",
             value: workLog.checkInTime || "Not clocked in",
-            status: workLog.isClockedIn ? "Active" : workLog.checkInTime ? "Recorded" : "Pending",
+            status: workLog.isClockedIn
+              ? "Active"
+              : workLog.checkInTime
+                ? "Recorded"
+                : "Pending",
           },
           {
             label: "Check-out Today",

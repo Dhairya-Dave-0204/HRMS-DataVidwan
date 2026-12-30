@@ -1,6 +1,7 @@
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const statuses = {
+  ON_LEAVE: ["On Leave", "bg-info/15 text-info border-info/30"],
   PRESENT: ["Present", "bg-success/15 text-success border-success/30"],
   HALF_DAY: ["Half Day", "bg-warning/15 text-warning border-warning/30"],
   INSUFFICIENT_HOURS: [

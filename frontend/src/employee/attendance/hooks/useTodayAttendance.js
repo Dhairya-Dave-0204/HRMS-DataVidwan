@@ -32,7 +32,13 @@ export function useTodayAttendance(canCreate, refreshHistory) {
       setError("");
       if (previous && previous.date !== next.date) {
         refreshHistory();
-      } else if (changed || (previous && previous.status !== next.status)) {
+      } else if (
+        changed ||
+        (previous && (
+          previous.status !== next.status ||
+          JSON.stringify(previous.leave) !== JSON.stringify(next.leave)
+        ))
+      ) {
         refreshHistory(next.date);
       }
       return next;

@@ -94,6 +94,7 @@ test("duration retains zero, seconds and totals beyond one day", () => {
 });
 
 const today = {
+  leave: null,
   date: "2026-12-23",
   timezone: "Asia/Kolkata",
   dayType: "WORKING_DAY",
@@ -183,6 +184,7 @@ test("completed zero duration and stored classification are preserved", () => {
 });
 
 const statistics = {
+  onLeaveDays: 0, approvedLeaveDays: 0, paidLeaveDays: 0, unpaidLeaveDays: 0, uncoveredAbsenceDays: 0,
   totalDays: 29,
   workingDays: 0,
   presentDays: 0,
@@ -206,7 +208,7 @@ const history = {
   statistics,
   calendar: Array.from({ length: 29 }, (_, i) => ({
     date: "2028-02-" + String(i + 1).padStart(2, "0"),
-    classification: "NOT_ELIGIBLE",
+    leave: null, classification: "NOT_ELIGIBLE",
     isEligible: false,
     attendance: null,
     holiday: null,
@@ -302,3 +304,77 @@ test("a delayed rollover timer cannot extend the server day past Kolkata midnigh
   assert.equal(millisecondsToMidnight(snapshot, 1200), 0);
   assert.equal(millisecondsToMidnight(snapshot, 1500), -300);
 });
+
+const segment = (durationType, isPaid = true) => ({
+  durationType, isPaid, leaveType: isPaid ? "CASUAL" : "UNPAID",
+  days: durationType === "FULL_DAY" ? 1 : 0.5,
+});
+const half = { coverage: "HALF_DAY", approvedDays: 0.5, paidDays: 0.5, unpaidDays: 0,
+  segments: [segment("FIRST_HALF")] };
+const full = { coverage: "FULL_DAY", approvedDays: 1, paidDays: 1, unpaidDays: 0,
+  segments: [segment("FULL_DAY")] };
+const mixed = { ...full, paidDays: 0.5, unpaidDays: 0.5,
+  segments: [segment("FIRST_HALF"), segment("SECOND_HALF", false)] };
+
+test("full-day block and combined halves preserve lifecycle and privacy", () => {
+  for (const leave of [full, mixed]) {
+    const data = todaySnapshot({ ...today, canClockIn: false,
+      leave: { ...leave, reason: "private", reviewedBy: "private" }, unavailableReason: "APPROVED_FULL_DAY_LEAVE" });
+    assert.equal(data.status, "NOT_CLOCKED_IN");
+    const html = controls(data);
+    assert.match(html, /Clock-in is unavailable during approved full-day leave/);
+    assert.doesNotMatch(html, /private/);
+    assert.equal(html.match(/disabled=""/g).length, 2);
+    if (leave === mixed) assert.match(html, /Second Half/);
+  }
+});
+
+for (const slot of ["FIRST_HALF", "SECOND_HALF"]) {
+  test(slot + " preserves backend clock actions and actual attendance", () => {
+    const leave = { ...half, segments: [segment(slot)] };
+    assert.equal(todaySnapshot({ ...today, leave }).canClockIn, true);
+    assert.equal(todaySnapshot({ ...active, leave }).canClockOut, true);
+    const completed = todaySnapshot({ ...active, leave, canClockOut: false, status: "COMPLETED",
+      attendance: { ...active.attendance, classification: "PRESENT", clockOutAt: "2026-12-23T12:00:00Z",
+        workingDurationSeconds: 25260 } });
+    assert.match(controls(completed), /Present/);
+    assert.match(controls(completed), /Approved leave/);
+  });
+}
+
+test("invalid slot combinations and fabricated lifecycle status fail validation", () => {
+  for (const leave of [{}, { ...mixed, segments: [segment("FIRST_HALF"), segment("FIRST_HALF")] },
+    { ...half, approvedDays: 1 }, { ...half, paidDays: 0 }]) {
+    assert.throws(() => todaySnapshot({ ...today, leave }));
+  }
+  assert.throws(() => todaySnapshot({ ...today, status: "ON_LEAVE", leave: full }));
+  assert.throws(() => todaySnapshot({ ...today, leave: full }));
+});
+
+test("ON_LEAVE history, mixed entitlement and all five statistics", () => {
+  const data = structuredClone(history);
+  Object.assign(data.calendar[0], { classification: "ON_LEAVE", isEligible: true, leave: mixed });
+  Object.assign(data.statistics, { onLeaveDays: 1, approvedLeaveDays: 1, paidLeaveDays: 0.5,
+    unpaidLeaveDays: 0.5, uncoveredAbsenceDays: 0, notEligibleDays: 28, workingDays: 1 });
+  assert.equal(validateHistory(data, "2028-02"), data);
+  assert.match(render(h(DayDetails, { day: data.calendar[0] })), /On Leave/);
+  const html = render(h(AttendanceSummary, { stats: data.statistics }));
+  for (const metric of ["On Leave Dates","Approved Leave Days","Paid Leave Days","Unpaid Leave Days","Uncovered Absence Days","0.5"])
+    assert.ok(html.includes(metric));
+  for (const patch of [{ approvedLeaveDays: 0.5 }, { onLeaveDays: 0 }, { uncoveredAbsenceDays: null },
+    { unpaidLeaveDays: 0.25 }, { paidLeaveDays: undefined }]) {
+    assert.throws(() => validateHistory({ ...data, statistics: { ...data.statistics, ...patch } }, "2028-02"));
+  }
+  data.calendar[0].leave = half;
+  assert.throws(() => validateHistory(data, "2028-02"));
+});
+
+for (const [classification, text] of [["ABSENT","Absent"], ["PENDING","Pending"], ["HOLIDAY","Holiday"],
+  ["WEEKLY_OFF","Weekly Off"], ["NOT_ELIGIBLE","Not Eligible"]]) {
+  test(classification + " and partial leave render independently", () => {
+    const day = { ...history.calendar[0], classification, leave: half };
+    const html = render(h(DayDetails, { day }));
+    assert.ok(html.includes(text));
+    assert.match(html, /First Half/);
+  });
+}

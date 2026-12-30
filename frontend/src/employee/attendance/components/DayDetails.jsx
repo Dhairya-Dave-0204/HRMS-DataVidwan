@@ -1,3 +1,4 @@
+import ApprovedLeave from "@/employee/attendance/components/ApprovedLeave";
 import { clockTime, duration } from "@/employee/attendance/utils/calendar";
 import { statuses } from "@/employee/attendance/data/attendance";
 
@@ -35,6 +36,7 @@ export default function DayDetails({ day, selected, children }) {
           </p>
         </div>
       )}
+      <ApprovedLeave leave={day?.leave} />
       {day?.attendance && (
         <div className="grid grid-cols-2 gap-3">
           <div className="p-3 border rounded-xl bg-background border-border">
@@ -56,6 +58,7 @@ export default function DayDetails({ day, selected, children }) {
         </div>
       )}
 
+      <ApprovedLeave leave={day?.leave} />
       {day?.attendance && (
         <p className="text-sm text-text-secondary">
           Duration {duration(day.attendance.workingDurationSeconds)}

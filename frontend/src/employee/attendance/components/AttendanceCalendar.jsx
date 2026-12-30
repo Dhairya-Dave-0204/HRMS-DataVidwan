@@ -106,14 +106,19 @@ export default function AttendanceCalendar({
           return (
             <button
               key={cell.date}
-              title={[cell.date, label, cell.holiday?.name]
+              title={[
+                cell.date,
+                label,
+                cell.holiday?.name,
+                cell.leave && cell.leave.approvedDays + " day approved leave",
+              ]
                 .filter(Boolean)
                 .join(" - ")}
               aria-current={cell.date === today ? "date" : undefined}
               aria-pressed={isSelected}
               type="button"
               onClick={() => onSelect(cell.date)}
-              className={`flex min-w-0 flex-col items-start justify-between h-24 p-2 text-left border rounded-xl transition-all duration-150 cursor-pointer ${
+              className={`flex min-w-0 flex-col items-start justify-between min-h-24 p-2 text-left border rounded-xl transition-all duration-150 cursor-pointer ${
                 style
               } ${
                 isSelected
@@ -138,6 +143,11 @@ export default function AttendanceCalendar({
                 <span className="block text-[11px] font-semibold truncate">
                   {label}
                 </span>
+                {cell.leave && cell.classification !== "ON_LEAVE" && (
+                  <span className="block truncate text-[10px] font-semibold">
+                    {cell.leave.approvedDays}d leave
+                  </span>
+                )}
                 {cell.attendance?.isLate && (
                   <span className="block text-[10px]">Late</span>
                 )}

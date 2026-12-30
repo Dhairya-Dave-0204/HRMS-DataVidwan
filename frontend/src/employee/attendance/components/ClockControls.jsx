@@ -1,3 +1,4 @@
+import ApprovedLeave from "@/employee/attendance/components/ApprovedLeave";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, LogIn, LogOut, X } from "lucide-react";
 import { statuses } from "@/employee/attendance/data/attendance";
@@ -9,6 +10,8 @@ import {
 } from "@/employee/attendance/utils/calendar";
 
 const reasons = {
+  APPROVED_FULL_DAY_LEAVE:
+    "Clock-in is unavailable during approved full-day leave.",
   ATTENDANCE_NOT_CONFIGURED: "Attendance is not configured for your account.",
   ELIGIBILITY_NOT_STARTED: "Your attendance eligibility has not started.",
   HOLIDAY: "Holiday",
@@ -61,6 +64,7 @@ export default function ClockControls({ clock }) {
             {reasons[data.unavailableReason] ??
               (record ? "" : "Not clocked in")}
           </p>
+          <ApprovedLeave leave={data.leave} />
           {record && (
             <>
               <p>

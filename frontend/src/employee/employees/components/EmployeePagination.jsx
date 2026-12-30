@@ -1,5 +1,11 @@
-export default function EmployeePagination({ pagination, count, onPage }) {
-  const { page, limit, totalPages, totalEmployees } = pagination;
+export default function EmployeePagination({
+  pagination,
+  count,
+  onPage,
+  noun = "employee",
+  total = pagination.totalEmployees,
+}) {
+  const { page, limit, totalPages } = pagination;
   if (!count || !totalPages) return null;
 
   const offset = (page - 1) * limit;
@@ -9,12 +15,12 @@ export default function EmployeePagination({ pagination, count, onPage }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-text-secondary">
       <p role="status">
-        Showing {offset + 1}&ndash;{offset + count} of {totalEmployees}{" "}
-        {totalEmployees === 1 ? "employee" : "employees"}
+        Showing {offset + 1}&ndash;{offset + count} of {total} {noun}
+        {total === 1 ? "" : "s"}
       </p>
       {totalPages > 1 && (
         <nav
-          aria-label="Directory pages"
+          aria-label={noun === "employee" ? "Directory pages" : noun + " pages"}
           className="flex flex-wrap items-center gap-3"
         >
           <button

@@ -53,6 +53,24 @@ export default function AttendanceSummary({ stats }) {
           </div>
         </div>
       ))}
+      <dl className="grid grid-cols-2 gap-3 p-4 text-sm border shadow-sm col-span-full sm:grid-cols-3 lg:grid-cols-5 rounded-2xl bg-card border-border">
+        {[
+          ["On Leave Dates", stats?.onLeaveDays],
+          ["Approved Leave Days", stats?.approvedLeaveDays],
+          ["Paid Leave Days", stats?.paidLeaveDays],
+          ["Unpaid Leave Days", stats?.unpaidLeaveDays],
+          ["Uncovered Absence Days", stats?.uncoveredAbsenceDays],
+        ].map(([title, value]) => (
+          <div key={title}>
+            <dt className="text-xs font-semibold text-text-secondary">
+              {title}
+            </dt>
+            <dd className="text-lg font-bold text-primary">
+              {value ?? "Unavailable"}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

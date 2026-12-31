@@ -34,7 +34,7 @@ export async function resolveEmployee(filter, session = null) {
     { $inc: { leaveCoordinationVersion: 1 } },
     { session, returnDocument: "after", timestamps: false },
   )
-    .select("_id userId attendanceStartDate leaveStartDate +leaveCoordinationVersion")
+    .select("_id userId joiningDate attendanceStartDate leaveStartDate +leaveCoordinationVersion")
     .lean();
   if (
     !updated ||

@@ -1,0 +1,85 @@
+import { Router, json } from "express";
+import { authenticate } from "#src/middleware/authenticate";
+import { authorize } from "#src/middleware/authorize";
+import { PERMISSIONS as p } from "#src/constants/permissions";
+import { ApiError } from "#src/utils/ApiError";
+import { ApiResponse } from "#src/utils/ApiResponse";
+import {
+  rejectQuery,
+  validateRequestId,
+} from "#src/modules/leaves/validators/leave.validator";
+import { parseInput } from "#src/modules/workReports/validation";
+import { todayReport, mutateReport } from "#src/modules/workReports/service";
+
+const router = Router();
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+}, authenticate);
+router.get(
+  "/today",
+  authorize(p.WORK_REPORT_READ_OWN),
+  rejectQuery,
+  async (req, res) => {
+    if (
+      req.headers["transfer-encoding"] ||
+      Number(req.headers["content-length"]) > 0
+    )
+      throw new ApiError(400, "Unexpected request body.");
+    res.json(
+      new ApiResponse(
+        200,
+        await todayReport(req.auth),
+        "Today's work report retrieved successfully.",
+      ),
+    );
+  },
+);
+for (const [method, path, action, permission, message] of [
+  [
+    "post",
+    "/",
+    "create",
+    p.WORK_REPORT_CREATE_OWN,
+    "Work report draft created successfully.",
+  ],
+  [
+    "patch",
+    "/:id",
+    "update",
+    p.WORK_REPORT_UPDATE_OWN,
+    "Work report draft updated successfully.",
+  ],
+  [
+    "post",
+    "/:id/submit",
+    "submit",
+    p.WORK_REPORT_SUBMIT_OWN,
+    "Work report submitted successfully.",
+  ],
+]) {
+  router[method](
+    path,
+    authorize(permission),
+    rejectQuery,
+    ...(action === "create" ? [] : [validateRequestId]),
+    (req, res, next) => {
+      if (!req.is("application/json"))
+        throw new ApiError(415, "Expected application/json.");
+      next();
+    },
+    json({ limit: "64kb", strict: false }),
+    async (req, res) => {
+      const input = parseInput(action, req.body);
+      const result = await mutateReport(
+        action,
+        req.auth.userId,
+        req.params.id,
+        input,
+      );
+      const status = action === "create" ? 201 : 200;
+      res.status(status).json(new ApiResponse(status, result, message));
+    },
+  );
+}
+export default router;

@@ -167,6 +167,7 @@ import authRouter from "#src/modules/auth/routes/auth.routes";
 import employeeRouter from "#src/modules/employees/routes/employee.routes";
 import holidayRoutes from "#src/modules/holidays/routes/holiday.routes";
 import attendanceRoutes from "#src/modules/attendance/routes/attendance.routes";
+import workReportRouter from "#src/modules/workReports/routes";
 import leaveRouter from "#src/modules/leaves/routes/leave.routes";
 
 app.use("/api/v1/auth", bodyParsers, authRouter);
@@ -174,6 +175,7 @@ app.use("/api/v1/employees", bodyParsers, employeeRouter);
 app.use("/api/v1/holidays", bodyParsers, holidayRoutes);
 // These routers authorize requests before parsing JSON.
 app.use("/api/v1/attendance", attendanceRoutes);
+app.use("/api/v1/work-reports", workReportRouter);
 app.use("/api/v1/leaves", leaveRouter);
 
 // app.use("/api/v1/users", userRouter);

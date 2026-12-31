@@ -55,6 +55,7 @@ export function fixture(t) {
         for (;;) {
           db.attempts++;
           draft = {
+            ...(db.reports && { reports: [...db.reports] }),
             attendance: [...db.attendance],
             employee: db.employee && { ...db.employee },
             requests: [...db.requests],
@@ -275,6 +276,7 @@ export function fixture(t) {
     if (db.badState) saved.reason = "Overwritten";
     return saved;
   });
+  db.currentState = () => draft ?? db;
   db.mock = mock;
   return db;
 }

@@ -31,6 +31,7 @@ const commands = {
   "migrateLeaveEligibility.js": "migrate:leave-eligibility",
   "migrateLeavePermission.js": "migrate:leave-permission",
   "provisionLeaveBalances.js": "provision:leave-balances",
+  "initWorkReports.js": "init:work-reports",
   "initLeave.js": "init:leave",
 };
 

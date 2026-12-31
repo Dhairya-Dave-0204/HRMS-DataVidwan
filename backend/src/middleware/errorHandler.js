@@ -158,7 +158,12 @@ export const errorHandler = (error, req, res, next) => {
 
     success: false,
 
-    errors: statusCode >= 500 ? [] : normalizedError.errors || [],
+    errors:
+      statusCode === 503 && normalizedError.message === "DWR_STORAGE_NOT_READY"
+        ? [{ code: "DWR_STORAGE_NOT_READY" }]
+        : statusCode >= 500
+          ? []
+          : normalizedError.errors || [],
   };
 
   return res.status(statusCode).json(response);

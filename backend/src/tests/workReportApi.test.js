@@ -16,6 +16,7 @@ process.env.NODE_ENV = "test";
 process.env.MONGODB_URI = "mongodb://127.0.0.1:1/unused";
 process.env.DWR_ROLLOUT_DATE = "2027-01-01";
 process.env.JWT_ACCESS_SECRET = randomBytes(64).toString("hex");
+const { env } = await import("#src/config/environment");
 const { default: app } = await import("#src/app");
 const { generateAccessToken } =
   await import("#src/modules/auth/utils/accessToken");
@@ -134,6 +135,15 @@ afterEach(() => {
   Report.db.db = originalDb;
 });
 async function setup(t) {
+  // Static imports can initialize config before the isolated test environment is assigned.
+  const originalRollout = env.DWR_ROLLOUT_DATE;
+  const originalFlag = env.DWR_REQUIRE_ON_CLOCK_OUT;
+  env.DWR_ROLLOUT_DATE = new Date(process.env.DWR_ROLLOUT_DATE);
+  env.DWR_REQUIRE_ON_CLOCK_OUT = false;
+  t.after(() => {
+    env.DWR_ROLLOUT_DATE = originalRollout;
+    env.DWR_REQUIRE_ON_CLOCK_OUT = originalFlag;
+  });
   const db = fixture(t),
     meta = metadata(),
     roleId = id();
@@ -227,12 +237,20 @@ async function setup(t) {
         "updatedAt",
       ]);
     }
+    if (f.reportDate) {
+      assert.equal(f.status, "DRAFT");
+      assert.ok(f.employeeId.equals(db.employeeId));
+      assert.equal(+f.reportDate, +new Date(day));
+      assert.ok(f._id);
+      assert.equal(u.$inc.__v, 1);
+    }
     const rows = db.currentState().reports;
     const i = rows.findIndex(
       (r) => matches(r, f) && r.status === f.status && r.__v === f.__v,
     );
     if (
       i < 0 ||
+      db.reportMiss ||
       db.miss ||
       (Object.hasOwn(f, "managerFeedback") && rows[i].managerFeedback)
     )
@@ -249,7 +267,8 @@ async function setup(t) {
     const response = await fetch(
       "http://127.0.0.1:" +
         server.address().port +
-        "/api/v1/work-reports" +
+        "/api/v1/" +
+        (path.startsWith("attendance/") ? "" : "work-reports") +
         path,
       {
         signal: AbortSignal.timeout(5000),
@@ -336,7 +355,6 @@ test("HTTP ownership, permissions, auth, calendar and rollback", async (t) => {
 
 import { LEAVE_CONFIG } from "#src/config/leave";
 import { parseMode } from "#src/scripts/provisionWorkReportPermissions";
-const { env } = await import("#src/config/environment");
 
 function leave(db, slot, status = "APPROVED", isPaid = true) {
   const date = new Date(day),
@@ -1095,4 +1113,695 @@ test("an explicit employee scope cannot redirect a review to someone else's repo
   await assert.rejects(review(db), { statusCode: 404 });
   assert.equal(db.reports[0].managerFeedback, null);
   assert.equal(db.employee.leaveCoordinationVersion, 3);
+});
+
+import { clockOutEnforcement } from "#src/config/workReport";
+import { REPORT_SECTIONS } from "#src/config/workReport";
+import { parseClockOutReport } from "#src/modules/workReports/validation";
+
+test("reporting enforcement accepts exact booleans only", () => {
+  assert.equal(clockOutEnforcement(undefined), false);
+  assert.equal(clockOutEnforcement("false"), false);
+  assert.equal(clockOutEnforcement("true"), true);
+  for (const value of ["", "FALSE", " true", "yes", "1", 1, true, null])
+    assert.throws(() => clockOutEnforcement(value));
+});
+const finalBody = (row = null, value = "done") => ({
+  workReport: {
+    reportId: row ? String(row._id) : null,
+    expectedVersion: row?.__v ?? null,
+    ...Object.fromEntries(REPORT_SECTIONS.map((key) => [key, value])),
+  },
+});
+const reference = (row) => ({
+  workReport: { reportId: String(row._id), expectedVersion: row.__v },
+});
+async function reporting(t, enabled = true) {
+  const db = await setup(t);
+  db.employee.attendanceStartDate = new Date("2026-01-01");
+  env.DWR_REQUIRE_ON_CLOCK_OUT = enabled;
+  db.open = (status = 201) => db.call("POST", "attendance/clock-in", status);
+  db.close = (status = 200, body) =>
+    db.call("POST", "attendance/clock-out", status, body);
+  db.today = async () => (await db.call("GET", "attendance/today", 200)).data;
+  return db;
+}
+test("mandatory clock-in fails closed on incomplete configuration and grants", async (t) => {
+  const db = await reporting(t);
+  for (const date of [null, new Date(NaN), "bad"]) {
+    db.employee.joiningDate = date;
+    await db.open(409);
+  }
+  db.employee.joiningDate = new Date(day);
+  const configured = env.DWR_ROLLOUT_DATE;
+  env.DWR_ROLLOUT_DATE = null;
+  await db.open(409);
+  env.DWR_ROLLOUT_DATE = configured;
+  for (const permission of [
+    P.ATTENDANCE_CREATE_OWN,
+    P.WORK_REPORT_READ_OWN,
+    P.WORK_REPORT_CREATE_OWN,
+    P.WORK_REPORT_UPDATE_OWN,
+    P.WORK_REPORT_SUBMIT_OWN,
+  ]) {
+    db.permissions = Object.values(P).filter((key) => key !== permission);
+    await db.open(403);
+  }
+  db.permissions = Object.values(P);
+  db.metadata.indexes = [];
+  Report.db.emit("disconnected");
+  await db.open(503);
+  assert.equal(db.attendance.length, 0);
+  assert.equal(db.employee.leaveCoordinationVersion, 3);
+  db.employee.joiningDate = new Date("2027-01-05");
+  await db.open();
+  assert.equal(db.attendance[0].requiresWorkReport, false);
+  await db.close(409, finalBody());
+  await db.close(200, {});
+  assert.equal(db.reports.length, 0);
+});
+test("clock-out schema rejects privileged fields, partial content and malformed expectations", async (t) => {
+  const db = await reporting(t);
+  const input = finalBody().workReport;
+  for (const bad of [
+    null,
+    1,
+    [],
+    {},
+    true,
+    "s",
+    { ...input, reportId: String(id()) },
+    { ...input, expectedVersion: 0 },
+    { ...input, reportId: "x", expectedVersion: 0 },
+    ...[-1, 0.5, 2 ** 53, "0"].map((expectedVersion) => ({
+      ...input,
+      reportId: String(id()),
+      expectedVersion,
+    })),
+    ...[
+      "status",
+      "employeeId",
+      "userId",
+      "clockOutAt",
+      "workingDurationSeconds",
+      "classification",
+      "managerFeedback",
+      "reviewedBy",
+      "submittedAt",
+      "requiresWorkReport",
+      "reportDate",
+      "extra",
+      "$set",
+    ].map((k) => ({ ...input, [k]: 1 })),
+    ...[null, [], true, 100, {}, "x".repeat(2001)].map((value) => ({
+      ...input,
+      completedTasks: value,
+    })),
+    finalBody(null, "  ").workReport,
+  ]) {
+    assert.throws(() => parseClockOutReport(bad), { statusCode: 400 });
+  }
+  for (const body of [
+    { workReport: null },
+    { workReport: [] },
+    { ...finalBody(), date: day },
+    { workReport: { ...input, challenges: undefined } },
+  ])
+    await db.close(400, body);
+  await db.close(413, finalBody(null, "界".repeat(2000)));
+  assert.equal(db.attempts, 0);
+});
+test("combined creation at section limit, server timestamps, read-only reconciliation and repeat conflict", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  assert.equal(db.attendance[0].requiresWorkReport, true);
+  const state = await db.today();
+  assert.equal(state.workReport.requiredForClockOut, true);
+  assert.equal(state.workReport.reportId, null);
+  assert.equal(
+    (await db.call("GET", "/today", 200)).data.requiresClockOutSubmission,
+    true,
+  );
+  assert.equal(db.attempts, 1);
+  await db.close(409);
+  const body = finalBody(null, "a".repeat(2000));
+  assert.ok(Buffer.byteLength(JSON.stringify(body)) < 16384);
+  t.mock.timers.tick(25200000);
+  const data = (await db.close(200, body)).data;
+  assert.equal(data.workReport.operation, "CREATED_AND_SUBMITTED");
+  assert.equal(data.workReport.report.version, 0);
+  assert.equal(data.workReport.report.submittedAt, data.attendance.clockOutAt);
+  assert.equal(data.attendance.classification, "PRESENT");
+  assert.equal(db.reports.length, 1);
+  assert.equal(db.reports[0].status, "SUBMITTED");
+  assert.equal(+db.reports[0].submittedAt, +db.attendance[0].clockOutAt);
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /completedTasks|reviewedBy|__v|_id|employeeId|Coordination/,
+  );
+  assert.equal((await db.today()).workReport.status, "SUBMITTED");
+  assert.equal(
+    (await db.call("GET", "/" + data.workReport.report.id, 200)).data.report
+      .version,
+    0,
+  );
+  await db.close(409, body);
+  assert.equal(db.reports.length, 1);
+});
+test("persisted requirement survives disabled rollout, changed employee, holiday and approved leave", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const row = stored(db);
+  const before = +row.createdAt;
+  env.DWR_REQUIRE_ON_CLOCK_OUT = false;
+  env.DWR_ROLLOUT_DATE = null;
+  db.employee.joiningDate = null;
+  db.holidays.push({ date: new Date(day) });
+  db.requests.push(leave(db, "FULL_DAY"));
+  const today = (await db.call("GET", "/today", 200)).data;
+  assert.equal(today.canUpdateDraft, false);
+  assert.equal(today.requiresClockOutSubmission, true);
+  assert.equal((await db.today()).workReport.status, "DRAFT");
+  await db.close(409);
+  await db.close(409, finalBody());
+  await db.close(404, finalBody({ _id: id(), __v: 1 }));
+  await db.close(409, finalBody({ ...row, __v: 0 }));
+  await db.close(409, reference(row));
+  t.mock.timers.tick(10800000);
+  const data = (await db.close(200, finalBody(row, " final "))).data;
+  assert.equal(data.workReport.operation, "FINALIZED_DRAFT");
+  assert.equal(data.attendance.classification, "HALF_DAY");
+  assert.equal(db.reports[0].__v, 2);
+  assert.equal(+db.reports[0].createdAt, before);
+  assert.equal(db.reports[0].completedTasks, "final");
+  assert.equal(
+    db.reports[0].submittedAt.toISOString(),
+    data.attendance.clockOutAt,
+  );
+  assert.equal(db.reports.length, 1);
+});
+for (const bodyless of [true, false])
+  test(
+    "reusing submitted evidence preserves review, version and original time, bodyless=" +
+      bodyless,
+    async (t) => {
+      const db = await reporting(t);
+      const r = stored(db, day, "SUBMITTED");
+      r.managerFeedback = {
+        remarks: "private",
+        reviewedAt: new Date(),
+        reviewedBy: id(),
+      };
+      const copy = JSON.stringify(r);
+      await db.open();
+      await db.close(409, finalBody(r));
+      await db.close(409, reference({ ...r, __v: 0 }));
+      db.permissions = [P.ATTENDANCE_CREATE_OWN, P.WORK_REPORT_READ_OWN];
+      const data = (await db.close(200, bodyless ? undefined : reference(r)))
+        .data;
+      assert.equal(data.workReport.operation, "ALREADY_SUBMITTED");
+      assert.equal(data.workReport.report.version, r.__v);
+      assert.equal(
+        data.workReport.report.submittedAt,
+        r.submittedAt.toISOString(),
+      );
+      assert.equal(JSON.stringify(db.reports[0]), copy);
+      assert.doesNotMatch(JSON.stringify(data), /private|reviewedBy/);
+    },
+  );
+
+test("unavailable readiness and revoked report access fail closed on required open attendance", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.permissions = [P.ATTENDANCE_CREATE_OWN, P.ATTENDANCE_READ_OWN];
+  await db.close(403, finalBody());
+  for (const key of [P.WORK_REPORT_CREATE_OWN, P.WORK_REPORT_SUBMIT_OWN]) {
+    db.permissions = Object.values(P).filter((value) => value !== key);
+    await db.close(403, finalBody());
+  }
+  db.permissions = Object.values(P);
+  db.metadata.indexes = [];
+  Report.db.emit("disconnected");
+  const today = await db.today();
+  assert.equal(today.canClockOut, false);
+  assert.equal(today.workReport.status, "UNAVAILABLE");
+  assert.equal(today.workReport.requirementSatisfied, false);
+  await db.close(503, finalBody());
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 0);
+});
+test("legacy and disabled sessions ignore subsequent activation and absent indexes", async (t) => {
+  const db = await reporting(t, false);
+  db.metadata.indexes = [];
+  db.employee.joiningDate = null;
+  await db.open();
+  assert.equal(db.attendance[0].requiresWorkReport, false);
+  delete db.attendance[0].requiresWorkReport;
+  env.DWR_REQUIRE_ON_CLOCK_OUT = true;
+  assert.equal((await db.today()).workReport.requiredForClockOut, false);
+  await db.close(409, finalBody());
+  const result = await db.close();
+  assert.equal(result.data.workReport.operation, "NOT_REQUIRED");
+  assert.ok(!db.calls.some((value) => value.startsWith("DailyWorkReport.")));
+});
+for (const kind of ["insert", "update"])
+  test("rollback after " + kind + " and after Attendance write", async (t) => {
+    const db = await reporting(t);
+    await db.open();
+    const draft = kind === "insert" ? null : stored(db);
+    const original = JSON.stringify(db.reports);
+    const guard = db.employee.leaveCoordinationVersion;
+    db.miss = true;
+    await db.close(409, finalBody(draft));
+    db.miss = false;
+    db.beforeCommit = Error("simulated abort");
+    await db.close(500, finalBody(draft));
+    db.beforeCommit = null;
+    db.unsupported = true;
+    await db.close(503, finalBody(draft));
+    assert.equal(db.attendance[0].clockOutAt, null);
+    assert.equal(JSON.stringify(db.reports), original);
+    assert.equal(db.employee.leaveCoordinationVersion, guard);
+    assert.equal(db.ended, 4);
+  });
+test("conditional report miss and duplicate insert abort without a second independent write", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.insertError = Object.assign(Error(), {
+    code: 11000,
+    keyPattern: { employeeId: 1, reportDate: -1 },
+  });
+  await db.close(409, finalBody());
+  db.insertError = null;
+  const draft = stored(db);
+  db.reportMiss = true;
+  await db.close(409, finalBody(draft));
+  assert.equal(db.reports[0].status, "DRAFT");
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.calls.includes("Attendance.findOneAndUpdate"), false);
+});
+for (const rival of ["create", "edit", "clock-out", "feedback", "leave"])
+  test("retry rechecks competing " + rival, async (t) => {
+    const db = await reporting(t);
+    await db.open();
+    const row =
+      rival === "edit"
+        ? stored(db)
+        : rival === "feedback"
+          ? stored(db, day, "SUBMITTED")
+          : null;
+    const input = rival === "feedback" ? reference(row) : finalBody(row);
+    const instant = new Date();
+    db.attempts = 0;
+    db.retry = () => {
+      if (rival === "create") stored(db);
+      if (rival === "edit")
+        db.reports[0] = { ...row, __v: 2, completedTasks: "won" };
+      if (rival === "clock-out") {
+        db.attendance[0] = { ...db.attendance[0], clockOutAt: instant };
+        stored(db, day, "SUBMITTED");
+      }
+      if (rival === "feedback")
+        db.reports[0] = {
+          ...row,
+          __v: 2,
+          managerFeedback: {
+            reviewedBy: id(),
+            reviewedAt: instant,
+            remarks: "won",
+          },
+        };
+      if (rival === "leave") db.requests.push(leave(db, "FULL_DAY"));
+      t.mock.timers.tick(86400000);
+    };
+    const result = await db.close(rival === "leave" ? 200 : 409, input);
+    assert.equal(db.attempts, 2);
+    assert.equal(db.reports.length, 1);
+    if (rival === "leave") {
+      assert.equal(result.data.attendance.clockOutAt, instant.toISOString());
+      assert.equal(result.data.workReport.report.reportDate, day);
+      assert.equal(+db.reports[0].submittedAt, +instant);
+    } else if (rival !== "clock-out")
+      assert.equal(db.attendance[0].clockOutAt, null);
+    if (rival === "feedback")
+      assert.equal(db.reports[0].managerFeedback.remarks, "won");
+    if (rival === "edit") assert.equal(db.reports[0].completedTasks, "won");
+  });
+test("historical and foreign daily identities cannot satisfy today's requirement", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const old = stored(db, "2027-01-01", "SUBMITTED");
+  const foreign = stored(db, day, "SUBMITTED");
+  foreign.employeeId = id();
+  for (const r of [old, foreign, { _id: id(), __v: 0 }])
+    await db.close(404, reference(r));
+  await db.close(409);
+  t.mock.timers.tick(14 * 3600000);
+  await db.close(409, finalBody());
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 2);
+});
+test("ordinary edits stay guarded and a revoked update grant cannot finalize a required draft", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const r = stored(db);
+  await db.call("POST", "/" + r._id + "/submit", 409, { version: r.__v });
+  db.holidays.push({ date: new Date(day) });
+  await db.call("PATCH", "/" + r._id, 409, {
+    version: r.__v,
+    completedTasks: "blocked",
+  });
+  db.permissions = Object.values(P).filter(
+    (key) => key !== P.WORK_REPORT_UPDATE_OWN,
+  );
+  await db.close(403, finalBody(r));
+  assert.equal(db.reports[0].status, "DRAFT");
+  assert.equal(db.attendance[0].clockOutAt, null);
+});
+test("required clock-out at local midnight and disabled legacy configuration", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  t.mock.timers.setTime(Date.parse(day + "T18:30:00Z"));
+  await db.close(409, finalBody());
+  assert.equal(db.reports.length, 0);
+  assert.equal(db.attendance[0].clockOutAt, null);
+});
+test("required clock-out with invalid stored evidence rolls back and reports unknown state", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const r = stored(db, day, "SUBMITTED");
+  r.submittedAt = null;
+  assert.equal((await db.today()).workReport.status, "UNAVAILABLE");
+  await db.close(500);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.employee.leaveCoordinationVersion, 4);
+});
+test("lost commit acknowledgement does not replay the workflow", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.beforeCommit = Object.assign(Error(), {
+    hasErrorLabel: (k) => k === "UnknownTransactionCommitResult",
+  });
+  await db.close(503, finalBody());
+  assert.equal(db.attempts, 2);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 0);
+});
+
+test("conditional Attendance failure aborts a persisted draft finalization", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const row = stored(db);
+  const original = JSON.stringify(row);
+  db.attendanceMiss = true;
+  await db.close(409, finalBody(row));
+  assert.equal(JSON.stringify(db.reports[0]), original);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.employee.leaveCoordinationVersion, 4);
+});
+test("coordination and report persistence failures leave both resources untouched", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.failCoordination = true;
+  await db.close(500, finalBody());
+  db.failCoordination = false;
+  db.insertError = Error("simulated insert failure");
+  await db.close(500, finalBody());
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 0);
+  assert.equal(db.employee.leaveCoordinationVersion, 4);
+});
+test("workflow reuses a prior standalone submission and rejects standalone after clock-in", async (t) => {
+  const db = await reporting(t);
+  const draft = (
+    await db.call("POST", "", 201, { reportDate: day, challenges: "testing" })
+  ).data.report;
+  const submitted = (
+    await db.call("POST", "/" + draft.id + "/submit", 200, { version: 0 })
+  ).data.report;
+  await db.open();
+  assert.equal((await db.today()).workReport.requirementSatisfied, true);
+  assert.equal(
+    (await db.call("GET", "/today", 200)).data.requiresClockOutSubmission,
+    false,
+  );
+  t.mock.timers.tick(60000);
+  const result = (await db.close()).data;
+  assert.equal(result.workReport.report.submittedAt, submitted.submittedAt);
+  assert.equal(result.workReport.report.version, submitted.version);
+  assert.notEqual(result.attendance.clockOutAt, submitted.submittedAt);
+});
+test("after clock-out the submitted daily document rejects stale editing and competing draft creation", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const r = stored(db);
+  await db.close(200, finalBody(r));
+  await db.call("PATCH", "/" + r._id, 409, {
+    version: r.__v,
+    completedTasks: "lost",
+  });
+  await db.call("POST", "", 409, { reportDate: day });
+  assert.equal(db.reports.length, 1);
+  assert.equal(db.reports[0].status, "SUBMITTED");
+  assert.equal(db.reports[0].__v, 2);
+});
+test("one coordinated report write precedes one Attendance finalization on the same session", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.calls = [];
+  await db.close(200, finalBody());
+  const writes = db.calls.filter((call) =>
+    /insertOne|findOneAndUpdate/.test(call),
+  );
+  assert.deepEqual(writes, [
+    "Employee.findOneAndUpdate",
+    "DailyWorkReport.insertOne",
+    "Attendance.findOneAndUpdate",
+  ]);
+  assert.equal(db.attempts, 2);
+  assert.equal(db.employee.leaveCoordinationVersion, 5);
+});
+test("version ceiling and partial updates cannot finalize an existing draft", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const row = stored(db);
+  row.__v = Number.MAX_SAFE_INTEGER;
+  await db.close(409, finalBody(row));
+  await db.close(400, {
+    workReport: { ...reference(row).workReport, completedTasks: "partial" },
+  });
+  assert.equal(db.reports[0].status, "DRAFT");
+  assert.equal(db.attendance[0].clockOutAt, null);
+});
+
+test("required clock-in before rollout is optional, while date at the rollout is mandatory", async (t) => {
+  const db = await reporting(t);
+  env.DWR_ROLLOUT_DATE = new Date("2027-01-05");
+  await db.open();
+  assert.equal(db.attendance[0].requiresWorkReport, false);
+  env.DWR_ROLLOUT_DATE = new Date(day);
+  await db.close();
+  assert.equal(db.reports.length, 0);
+});
+
+test("duplicate open and revoked draft submission grants keep the original clock active", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  await db.open(409);
+  const draft = stored(db);
+  db.permissions = Object.values(P).filter(
+    (key) => key !== P.WORK_REPORT_SUBMIT_OWN,
+  );
+  await db.close(403, finalBody(draft));
+  assert.equal(db.attendance.length, 1);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports[0].__v, 1);
+  db.permissions = Object.values(P);
+  await db.close(200, finalBody(draft));
+  assert.equal(db.reports[0].__v, 2);
+});
+
+test("required close preserves policy and rolls back a corrupt cross-field Attendance candidate", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const r = db.attendance[0];
+  const late = r.isLate;
+  r.isLate = !late;
+  await db.close(409, finalBody());
+  assert.equal(db.reports.length, 0);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.employee.leaveCoordinationVersion, 4);
+  r.isLate = late;
+  const policy = { ...r.policySnapshot };
+  await db.close(200, finalBody());
+  assert.deepEqual(db.attendance[0].policySnapshot, policy);
+  assert.equal(db.attendance[0].isLate, late);
+});
+
+test("a draft that became submitted cannot be overwritten after the coordinated retry", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const draft = stored(db);
+  db.attempts = 0;
+  db.retry = () => {
+    db.reports[0] = {
+      ...draft,
+      status: "SUBMITTED",
+      submittedAt: new Date(),
+      __v: 2,
+    };
+  };
+  await db.close(409, finalBody(draft));
+  assert.equal(db.reports[0].__v, 2);
+  assert.equal(db.reports[0].completedTasks, draft.completedTasks);
+  assert.equal(db.attendance[0].clockOutAt, null);
+});
+test("required session keeps insufficient duration and late arrival under its saved policy", async (t) => {
+  const db = await reporting(t);
+  t.mock.timers.tick(16 * 60000);
+  await db.open();
+  t.mock.timers.tick(45 * 60000);
+  const result = (await db.close(200, finalBody())).data;
+  assert.equal(result.attendance.isLate, true);
+  assert.equal(result.attendance.workingDurationSeconds, 2700);
+  assert.equal(result.attendance.classification, "INSUFFICIENT_HOURS");
+  assert.equal(
+    result.attendance.clockOutAt,
+    result.workReport.report.submittedAt,
+  );
+});
+test("legacy flag compatibility and immutable requirement on a hydrated session", async (t) => {
+  const db = await reporting(t);
+  const { Attendance } =
+    await import("#src/modules/attendance/models/attendance.model");
+  await db.open();
+  const doc = Attendance.hydrate(db.attendance[0]);
+  doc.requiresWorkReport = false;
+  assert.equal(doc.requiresWorkReport, true);
+  const legacy = { ...db.attendance[0] };
+  delete legacy.requiresWorkReport;
+  await Attendance.hydrate(legacy).validate();
+  assert.equal(Attendance.hydrate(legacy).requiresWorkReport, undefined);
+});
+
+test("enforcement boundary includes the joining day and a session is stable if rollout moves", async (t) => {
+  const db = await reporting(t);
+  db.employee.joiningDate = new Date(day);
+  env.DWR_ROLLOUT_DATE = new Date(day);
+  await db.open();
+  env.DWR_ROLLOUT_DATE = new Date("2030-01-01");
+  db.employee.joiningDate = new Date("2030-01-01");
+  const state = await db.today();
+  assert.equal(state.workReport.requiredForClockOut, true);
+  assert.equal(state.workReport.status, "NOT_STARTED");
+  await db.close(409, {});
+  await db.close(200, finalBody());
+  assert.equal(db.reports.length, 1);
+});
+
+test("changed report expectations and UI cancellation leave the clock active until confirmation", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const draft = stored(db);
+  const prior = db.employee.leaveCoordinationVersion;
+  for (let i = 0; i < 2; i++) {
+    const state = await db.today();
+    assert.equal(state.workReport.reportId, String(draft._id));
+    assert.equal(state.workReport.version, draft.__v);
+    assert.equal(state.workReport.status, "DRAFT");
+    assert.equal(state.canClockOut, true);
+    assert.equal(
+      (await db.call("GET", "/today", 200)).data.requiresClockOutSubmission,
+      true,
+    );
+  }
+  assert.equal(db.employee.leaveCoordinationVersion, prior);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  db.reports[0] = { ...draft, __v: 2, completedTasks: "updated elsewhere" };
+  await db.close(409, finalBody(draft));
+  const state = await db.today();
+  assert.equal(state.workReport.version, 2);
+  await db.close(200, finalBody(db.reports[0]));
+  assert.equal(db.reports[0].__v, 3);
+});
+
+test("required bodyless clock-out after revoke cannot use reviewed evidence without read access", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const evidence = stored(db, day, "SUBMITTED");
+  db.permissions = [P.ATTENDANCE_CREATE_OWN, P.ATTENDANCE_READ_OWN];
+  await db.close(403);
+  assert.equal((await db.today()).workReport.status, "UNAVAILABLE");
+  db.permissions = [P.ATTENDANCE_CREATE_OWN, P.WORK_REPORT_READ_OWN];
+  await db.close(200, reference(evidence));
+  assert.equal(db.reports[0].__v, 1);
+});
+test("pre-rollout and optional sessions reject supplied submitted references instead of discarding them", async (t) => {
+  const db = await reporting(t, false);
+  await db.open();
+  const r = stored(db, day, "SUBMITTED");
+  await db.close(409, reference(r));
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.employee.leaveCoordinationVersion, 4);
+  await db.close();
+  assert.equal(db.reports[0].__v, 1);
+});
+test("report insert conflicts from unrelated indexes abort without a false daily conflict", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  db.insertError = Object.assign(Error("private storage info"), {
+    code: 11000,
+    keyPattern: { _id: 1 },
+  });
+  const response = await db.close(500, finalBody());
+  assert.doesNotMatch(
+    JSON.stringify(response),
+    /private storage info|DWR_ALREADY_EXISTS/,
+  );
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 0);
+});
+test("disabled clock-in and ordinary clock-out preserve a valid unrelated draft", async (t) => {
+  const db = await reporting(t, false);
+  await db.open();
+  const row = stored(db);
+  const original = JSON.stringify(row);
+  db.metadata.indexes = [];
+  Report.db.emit("disconnected");
+  await db.close();
+  assert.equal(JSON.stringify(db.reports[0]), original);
+  assert.equal(
+    db.calls.filter((c) => c.startsWith("DailyWorkReport.")).length,
+    0,
+  );
+});
+test("server scopes the report by active date and employee even with other submitted records", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  stored(db, "2027-01-01", "SUBMITTED");
+  const other = stored(db, day, "SUBMITTED");
+  other.employeeId = id();
+  const draft = stored(db);
+  await db.close(404, reference(other));
+  const result = await db.close(200, finalBody(draft));
+  assert.equal(result.data.workReport.report.id, String(draft._id));
+  assert.deepEqual(
+    db.reports.map((r) => r.__v),
+    [1, 1, 2],
+  );
+});
+test("Attendance and Leave coordination rechecks the active session when an approval wins", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const current = stored(db);
+  db.attempts = 0;
+  db.retry = () => {
+    db.employee.leaveCoordinationVersion++;
+    db.requests.push(leave(db, "FIRST_HALF"));
+  };
+  const result = (await db.close(200, finalBody(current))).data;
+  assert.equal(result.workReport.report.version, 2);
+  assert.equal(db.attempts, 2);
+  assert.equal(db.employee.leaveCoordinationVersion, 6);
+  assert.equal(db.requests[0].status, "APPROVED");
 });

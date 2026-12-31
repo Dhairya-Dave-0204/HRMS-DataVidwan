@@ -29,6 +29,12 @@ export const REPORT_POLICY = Object.freeze({
   attachmentsEnabled: false,
 });
 
+export function clockOutEnforcement(value) {
+  if (value === undefined || value === "false") return false;
+  if (value === "true") return true;
+  throw new Error("DWR_REQUIRE_ON_CLOCK_OUT expects true or false.");
+}
+
 export function rolloutDate(value) {
   return value == null || value === "" ? null : parseCalendarDate(value);
 }

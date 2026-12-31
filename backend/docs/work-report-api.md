@@ -92,11 +92,7 @@ vs clock-in and Leave approval vs DWR writes. Read the persisted report, __v, em
 version, Attendance and Leave after each race. Inject aborts and driver retries before commit,
 and check that only committed changes survive. Offline fixture tests simulate these behaviours.
 
-Stage 11D can reuse the serializer and indexes for bounded owned history and detail queries.
-For Stage 11E extract session-bound submission into the combined clock-out transaction. Share
-one accepted timestamp and employee coordination update, reuse existing submitted evidence,
-validate active-session exceptions and abort both writes on failure. Future feedback writers
-must participate in report versioning. Existing clock-out remains bodyless in Stage 11C.
+For current history and details see Stage 11D below. For combined submission see Stage 11E and the [Attendance guide](attendance-api.md).
 
 ## HTTP examples
 
@@ -343,3 +339,38 @@ identity through /today if needed. On the eventual combined write re-read the au
 report in the coordinated Attendance session. Reuse valid submitted evidence or conditionally
 finalize the draft using the shared content rules and expected version. Preserve feedback
 and serialize the resulting revision. Roll back both operations together on failure.
+
+## Stage 11E report finalization during Attendance clock-out
+
+The combined workflow uses [the existing Attendance clock-out endpoint](attendance-api.md).
+The linked guide includes full request and response examples for optional completion, new
+submission, replacement of the final draft content and both previously submitted forms.
+Use the public version as expectedVersion. A reference-only request cannot finalize a draft.
+All four sections form a complete replacement during finalization. Explicit ordinary draft
+saving still supports partial updates. The server rejects submitted-content changes.
+Independent submission remains blocked by an active session today regardless of the stored flag.
+
+GET /api/v1/work-reports/today keeps its established serializer and availability rules.
+The additive data.requiresClockOutSubmission is true while an active required session still
+needs finalization. It becomes false for existing submitted evidence or an inactive session.
+Use Attendance today for authoritative availability and the session requirement. If metadata
+or lookup fails, UNAVAILABLE must never be interpreted as NOT_STARTED. After a stale response
+reload Attendance today, DWR today and the scoped details by ID. Manager feedback increments
+the report version. Re-reading an already submitted document during clock-out leaves its
+version, review and timestamps intact.
+
+Example data extensions on the two reads for an active required session with a draft
+
+~~~json
+{"workReport":{"requiredForClockOut":true,"status":"DRAFT","reportId":"6b3b2048b8fc00c4e2e03b89","version":1,"requirementSatisfied":false}}
+~~~
+
+~~~json
+{"requiresClockOutSubmission":true}
+~~~
+
+A newly created submission starts at version zero. A finalized draft advances once.
+Only a same-day required active session can finalize after ordinary reporting eligibility
+changes. Ordinary work report creation, editing, history, details and feedback retain their
+existing boundaries. No DWR-only request can complete Attendance. See the
+[rollout and database verification plan](work-report-foundation.md).

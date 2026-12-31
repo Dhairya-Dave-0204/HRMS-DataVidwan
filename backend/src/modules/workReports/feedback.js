@@ -14,7 +14,7 @@ import { DailyWorkReport as Report } from "./models/dailyWorkReport.model.js";
 
 import { storageReady } from "./storage.js";
 import { serializeReport } from "./service.js";
-import { validateStored } from "./history.js";
+import { validateStored } from "./integrity.js";
 
 function reject(code, status = 409) {
   throw new ApiError(status, code, [{ code }]);

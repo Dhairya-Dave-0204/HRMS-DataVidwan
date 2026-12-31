@@ -99,7 +99,7 @@ async function context(
     employeeId: employee._id,
     date,
   })
-    .select("clockInAt clockOutAt")
+    .select("clockInAt clockOutAt requiresWorkReport")
     .session(session)
     .lean();
   if (
@@ -129,7 +129,14 @@ async function context(
       : age === 0
         ? "CLOCKED_IN"
         : "INCOMPLETE";
-  return { start, reason, dayType, days, attendanceStatus };
+  return {
+    start,
+    reason,
+    dayType,
+    days,
+    attendanceStatus,
+    required: attendance?.requiresWorkReport === true,
+  };
 }
 
 export const currentDay = (now) =>
@@ -201,6 +208,8 @@ export async function todayReport(auth, now = new Date()) {
     canCreateDraft:
       !reason && !report && auth.permissions.includes(p.WORK_REPORT_CREATE_OWN),
     ...actions(auth, report, reason, active),
+    requiresClockOutSubmission:
+      active && ctx.required && report?.status !== "SUBMITTED",
     report: serializeReport(report),
     policy: {
       maxSectionLength: policy.maxSectionLength,

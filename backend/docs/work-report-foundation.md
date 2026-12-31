@@ -137,7 +137,89 @@ the final persisted version on authorized isolated infrastructure. Offline fixtu
 service decisions and simulated transaction outcomes. Physical plans and write conflicts
 remain pending.
 
-For Stage 11E reuse the owned lookup, content and public version checks, conditional DRAFT
-finalization, serializer, storage check and employee coordination. Keep Attendance and
-submission in one transaction. A stale public version can reflect a review. Fetch current
-details and reconcile existing submitted evidence before deciding whether a retry is needed.
+## Stage 11E session policy and atomic completion
+
+DWR_REQUIRE_ON_CLOCK_OUT is optional. Omission or literal false disables enforcement for
+new sessions. Only literal lowercase true enables it. Blank, padded, numeric and other
+values fail startup validation. DWR_ROLLOUT_DATE keeps its independent date parser.
+A valid rollout with enforcement disabled still permits ordinary reporting. Keep the
+example flag false until deliberate enablement.
+
+At clock-in, after ordinary Attendance checks, the coordinated Employee projection supplies
+joiningDate. Unusable personnel or rollout data under enforcement returns a configuration
+conflict. Before max(joiningDate, rollout) the session remains optional. For eligible starts,
+verify all four own-report grants and storage before persisting an immutable requiresWorkReport
+alongside the existing policy snapshot. No history migration. A missing legacy Boolean permits
+ordinary completion. Reopening, amending and retroactive session completion remain outside scope.
+A flag or policy change cannot release a previously required session. Restore legitimate grants
+and storage to resolve blocked sessions. Preserve the session while correcting the issue.
+
+Attendance clockOut is the single transaction owner. It captures now before the shared
+leaveTransaction retry loop. Each attempt resolves the authenticated employee and increments
+leaveCoordinationVersion once, reads the current session and verifies employee, organization
+day, original start and open state. It checks required grants and storage. Readiness uses
+the existing connection metadata check with a five-second positive cache outside the business
+snapshot. Metadata changes during that interval can go undetected. Never perform DDL in a
+request. Only required sessions depend on dailyworkreports and the existing unique employee/date
+and supporting employee/status/date indexes.
+
+The session-bound report helper re-reads by employeeId and reportDate. Reference comparisons
+are local to that scope. A fresh document is inserted directly as SUBMITTED with version 0.
+A draft replacement matches the same identity, draft state and public version, increments
+once and validates both candidate and persisted state. Valid submitted evidence is read-only.
+A supplied stale version conflicts even after a feedback change. Bodyless use of server-verified
+submitted evidence intentionally accepts its latest revision. Never use a duplicate insert
+failure to query again on an aborted session. Only a recognized daily index collision maps
+to the daily conflict.
+
+This exception lets a required open session finalize after a Holiday, Leave, working-day,
+joining-date or rollout change. It never alters policy, historical sessions or ordinary DWR
+eligibility. Time composing the form is included. The original authoritative server instant
+sets clockOutAt and newly written submittedAt together. Attendance uses its stored policy and
+existing duration, lateness and classification rules. A guarded open-session update and hydrated
+validation complete before commit. All business writes share the same session. Any failure
+aborts both resources and the coordination increment. Driver retries re-read all authoritative
+business state. No nested transaction or manual compensating writes. Successful responses
+are serialized after transaction completion. See [Attendance contracts](attendance-api.md).
+
+### Developer-controlled enablement
+
+1. Verify personnel joining dates, choose DWR_ROLLOUT_DATE explicitly and verify the intended
+   development database. Confirm that the ordinary Attendance and identity prerequisites hold.
+2. Follow the existing developer-approved dry-run, apply and recheck procedures in
+   [work report setup](work-report-api.md). Verify actual role grants on a refreshed session
+   and inspect physical dailyworkreports metadata. Confirm employeeId ascending and reportDate
+   descending unique plus employeeId ascending, status ascending and reportDate descending.
+3. For Stage 11F only, after explicit authorization, use an isolated test environment and
+   disposable users. Start that process with the approved rollout date and the flag true.
+   Run the four states, stale, missing-body and unavailable cases. Complete required sessions
+   before restoring false and restarting that test process. Verify both new and legacy paths.
+4. During Stage 11G reuse the existing form and reconcile on failure as described in the API
+   guide. The current client sends a bodyless POST. Verify the full browser workflow before
+   an authorized operator enables mandatory reporting for employees.
+5. To suspend new enforcement restore false and restart the intended backend. Keep the
+   combined route, permissions and indexes available until existing required sessions close.
+
+### Deferred replica-set matrix
+
+Authorize a separate disposable replica set with synthetic owned identities before execution.
+Inspect physical indexes first and test a duplicate employee/date write. For each case capture
+initial and committed daily records, report sections, public revision, feedback, submission
+time and employee coordination. Verify separate readers after completion.
+
+| Controlled case | Required persisted result |
+| --- | --- |
+| Create, finalize draft, reuse submitted | One completed session. One submitted identity at 0, prior version + 1, or original unchanged respectively. |
+| Two clock-outs | Exactly one completion. The losing request cannot add a second report or coordination increment. |
+| Draft save or creation versus close | A winning competing save forces reconciliation. A winning close locks content and daily identity. |
+| Independent submission versus clock-in | An existing submission survives. An active same-day session blocks independent submission. |
+| Leave approval versus close | Verify the original Leave compatibility and balance invariants in each ordering. Required session completion cannot change Leave. |
+| Feedback versus reuse | Reconcile a stale reference. Verify original reviewer, remarks, revision and time after reuse. |
+| Fault following either write | Verify rollback of both resources and coordination, including restoration of a prior draft. |
+| Transient write conflict | Re-read current version, session and scope with the original server timestamp. |
+| Lost or ambiguous acknowledgement | Reconcile authoritative reads after both committed and aborted outcomes. Verify a completed operation cannot mutate again. |
+| Midnight and legacy data | Keep the old incomplete day and pre-feature completed records intact. |
+
+Offline HTTP tests use actual routing and document validation with session-aware collection
+doubles and scheduled competing states. Physical uniqueness, MongoDB rollback, session retry
+ordering, network ambiguity and query plans need separate database verification.

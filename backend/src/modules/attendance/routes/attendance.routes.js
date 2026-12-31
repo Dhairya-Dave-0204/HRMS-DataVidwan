@@ -7,6 +7,7 @@ import { authorize } from "#src/middleware/authorize";
 
 import {
   validateAttendanceRequest,
+  validateClockOut,
   validateAttendanceHistoryQuery,
 } from "#src/modules/attendance/validators/attendance.validator";
 
@@ -49,7 +50,8 @@ router.post(
 router.post(
   "/clock-out",
   authorize(PERMISSIONS.ATTENDANCE_CREATE_OWN),
-  validate,
+  parseJson,
+  validateClockOut,
   clockOut,
 );
 

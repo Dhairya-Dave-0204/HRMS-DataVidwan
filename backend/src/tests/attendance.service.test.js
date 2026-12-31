@@ -126,6 +126,13 @@ test("today is read-only, scoped and exposes only public fields", async (t) => {
     canClockOut: false,
     unavailableReason: null,
     attendance: null,
+    workReport: {
+      requiredForClockOut: false,
+      status: "NOT_REQUIRED",
+      reportId: null,
+      version: null,
+      requirementSatisfied: false,
+    },
     policy: publicPolicy,
     serverTime: new Date(start).toISOString(),
   });

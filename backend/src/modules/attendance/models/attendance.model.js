@@ -62,6 +62,8 @@ const attendanceSchema = new mongoose.Schema(
       enum: Object.values(ATTENDANCE_CLASSIFICATION),
     },
     isLate: { type: Boolean, required: true, immutable: true, cast: false },
+    // Absence on legacy sessions means optional. Clock-in supplies the value explicitly.
+    requiresWorkReport: { type: Boolean, immutable: true, cast: false },
     policySnapshot: { type: snapshotSchema, required: true, immutable: true },
   },
   { timestamps: true, collection: "attendances" },

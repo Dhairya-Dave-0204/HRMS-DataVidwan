@@ -193,7 +193,7 @@ export function fixture(t) {
     const i = draft.attendance.findIndex(
       (r) => matches(r, filter) && r._id.equals(filter._id) && !r.clockOutAt,
     );
-    if (db.miss || i < 0) return null;
+    if (db.attendanceMiss || db.miss || i < 0) return null;
     return (draft.attendance[i] = { ...draft.attendance[i], ...update.$set });
   });
   mock(LeaveBalance, "findOne", async (filter) => {

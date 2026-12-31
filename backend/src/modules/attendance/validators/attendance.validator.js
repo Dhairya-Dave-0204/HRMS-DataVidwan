@@ -1,5 +1,24 @@
 import { ApiError } from "#src/utils/ApiError";
 
+import { parseClockOutReport } from "#src/modules/workReports/validation";
+
+export function validateClockOut(req, res, next) {
+  if (
+    req.body &&
+    Object.getPrototypeOf(req.body) === Object.prototype &&
+    Object.keys(req.body).length === 1 &&
+    Object.hasOwn(req.body, "workReport")
+  ) {
+    if (!req.is("application/json"))
+      throw new ApiError(415, "Content-Type must be application/json.");
+    if (Object.keys(req.query).length)
+      throw new ApiError(400, "Unexpected query.");
+    req.finalReport = parseClockOutReport(req.body.workReport);
+    return next();
+  }
+  return validateAttendanceRequest(req, res, next);
+}
+
 export function validateAttendanceRequest(req, res, next) {
   const errors = Object.keys(req.query).map((field) => ({
     field,

@@ -1,3 +1,8 @@
+import {
+  requirementAtClockIn,
+  reportingState,
+  finalizeForClockOut,
+} from "#src/modules/workReports/clockOut";
 import { ApiError } from "#src/utils/ApiError";
 import { ATTENDANCE_CONFIG as config } from "#src/config/attendance";
 
@@ -116,6 +121,7 @@ async function loadToday(
     restriction = "APPROVED_FULL_DAY_LEAVE";
 
   return {
+    employee,
     leave,
     now,
     local,
@@ -163,9 +169,15 @@ function serialize(today, record) {
   };
 }
 
-export async function getTodayAttendance(userId) {
+export async function getTodayAttendance(userId, permissions = []) {
   const today = await loadToday(userId);
-  return serialize(today, today.record);
+  const result = serialize(today, today.record);
+  result.workReport = await reportingState(today.record, permissions);
+  if (result.canClockOut && result.workReport.status === "UNAVAILABLE") {
+    result.canClockOut = false;
+    result.unavailableReason = "DWR_UNAVAILABLE";
+  }
+  return result;
 }
 
 function duplicateClockIn(record) {
@@ -175,7 +187,7 @@ function duplicateClockIn(record) {
   );
 }
 
-export async function clockIn(userId) {
+export async function clockIn(userId, permissions = [], policy) {
   const now = new Date();
   return leaveTransaction(async (session) => {
     const today = await loadToday(userId, now, session, true);
@@ -184,6 +196,12 @@ export async function clockIn(userId) {
       throw new ApiError(409, message, [{ code: today.restriction, message }]);
     }
 
+    const requiresWorkReport = await requirementAtClockIn(
+      today.employee,
+      today.filter.date,
+      permissions,
+      policy,
+    );
     const policySnapshot = {
       ...policyFields(config),
       timezone: config.timezone,
@@ -193,6 +211,7 @@ export async function clockIn(userId) {
         [
           {
             ...today.filter,
+            requiresWorkReport,
             clockInAt: now,
             isLate: isLateArrival(today.local, policySnapshot),
             policySnapshot,
@@ -204,12 +223,16 @@ export async function clockIn(userId) {
         !record?._id ||
         !record.employeeId.equals(today.filter.employeeId) ||
         +record.date !== +today.filter.date ||
+        record.requiresWorkReport !== requiresWorkReport ||
         +record.clockInAt !== +now ||
         record.clockOutAt != null
       ) {
         throw new ApiError(500, "Invalid clock-in result.");
       }
-      return serialize(today, record);
+      const data = serialize(today, record);
+      if (!requiresWorkReport)
+        data.workReport = await reportingState(record, permissions);
+      return data;
     } catch (error) {
       if (error.code !== 11000) throw error;
       const keys = error.keyPattern;
@@ -226,15 +249,24 @@ export async function clockIn(userId) {
   });
 }
 
-export async function clockOut(userId) {
+export async function clockOut(userId, permissions = [], input) {
   const now = new Date();
-  return leaveTransaction(async (session) => {
-    const today = await loadToday(userId, now, session);
-    return completeSession(today, session);
-  });
+  const { today, finalized, workReport } = await leaveTransaction(
+    async (session) => {
+      const today = await loadToday(userId, now, session);
+      const completed = await completeSession(
+        today,
+        session,
+        permissions,
+        input,
+      );
+      return { today, ...completed };
+    },
+  );
+  return { ...serialize(today, finalized), workReport };
 }
 
-async function completeSession(today, session) {
+async function completeSession(today, session, permissions, input) {
   const { record, now, filter } = today;
   if (!record)
     throw new ApiError(409, "You must clock in before clocking out.");
@@ -253,6 +285,24 @@ async function completeSession(today, session) {
     throw new ApiError(409, "The attendance record is inconsistent.");
   }
 
+  if (
+    !record.employeeId.equals(filter.employeeId) ||
+    +record.date !== +filter.date ||
+    !Number.isFinite(+record.clockInAt) ||
+    organizationTime(record.clockInAt, config.timezone).date !==
+      today.local.date ||
+    (record.requiresWorkReport !== undefined &&
+      typeof record.requiresWorkReport !== "boolean")
+  )
+    throw new ApiError(500, "Invalid stored attendance identity.");
+
+  const workReport = await finalizeForClockOut(
+    record,
+    permissions,
+    input,
+    now,
+    session,
+  );
   const seconds = elapsedSeconds(record.clockInAt, now);
   const changes = {
     clockOutAt: now,
@@ -275,6 +325,7 @@ async function completeSession(today, session) {
       ...filter,
       _id: record._id,
       clockInAt: record.clockInAt,
+      ...(record.requiresWorkReport ? { requiresWorkReport: true } : {}),
       clockOutAt: null,
       workingDurationSeconds: null,
       classification: null,
@@ -293,13 +344,19 @@ async function completeSession(today, session) {
   }
   if (
     !record._id.equals(finalized._id) ||
+    !record.employeeId.equals(finalized.employeeId) ||
+    +record.date !== +finalized.date ||
+    +record.clockInAt !== +finalized.clockInAt ||
+    record.requiresWorkReport !== finalized.requiresWorkReport ||
+    record.isLate !== finalized.isLate ||
     +finalized.clockOutAt !== +now ||
     finalized.workingDurationSeconds !== seconds ||
     finalized.classification !== changes.classification
   ) {
     throw new ApiError(500, "Invalid clock-out result.");
   }
-  return serialize(today, finalized);
+  await Attendance.hydrate(finalized).validate();
+  return { finalized, workReport };
 }
 
 export async function getAttendanceHistory(userId, query = {}) {

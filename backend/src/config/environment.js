@@ -1,9 +1,12 @@
-import { rolloutDate } from "#src/config/workReport";
+import { clockOutEnforcement, rolloutDate } from "#src/config/workReport";
 import dotenv from "dotenv";
 
 dotenv.config();
 
 export const env = {
+  DWR_REQUIRE_ON_CLOCK_OUT: clockOutEnforcement(
+    process.env.DWR_REQUIRE_ON_CLOCK_OUT,
+  ),
   DWR_ROLLOUT_DATE: rolloutDate(process.env.DWR_ROLLOUT_DATE),
   PORT: process.env.PORT || 3000,
   NODE_ENV: process.env.NODE_ENV || "development",

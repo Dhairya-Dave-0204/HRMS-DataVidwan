@@ -201,6 +201,11 @@ back all writes. Driver retries revalidate using the same captured event time.
 
 ## Attendance integration (Stage 10E)
 
+For the additive reporting contract on the same Attendance routes, see the
+[Stage 11E Attendance API examples](attendance-api.md). Leave coverage rules in this
+section apply to the clock-in decision. Finalizing an existing required session preserves
+approved coverage and its balance counters.
+
 GET /api/v1/attendance/today and successful POST clock-in and clock-out responses include
 data.leave. GET /api/v1/attendance/history includes leave on every calendar entry.
 It is null for no approved coverage. A single full-day charge produces one FULL_DAY segment.

@@ -143,13 +143,22 @@ async function setup(t) {
   connection._readyState = 1;
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(day + "T04:30:00Z") });
   db.reports = [];
+  db.reviewer = { _id: id(), status: "ACTIVE" };
   db.employee.joiningDate = new Date("2026-01-01");
   db.permissions = Object.values(P);
-  db.mock(User, "findOne", () => ({
-    _id: db.userId,
-    status: "ACTIVE",
-    roles: [roleId],
-  }));
+  db.mock(User, "findOne", (filter, options) =>
+    options.session
+      ? db.reviewer &&
+        db.reviewer._id.equals(filter._id) &&
+        db.reviewer.status === filter.status
+        ? db.reviewer
+        : null
+      : {
+          _id: db.userId,
+          status: "ACTIVE",
+          roles: [roleId],
+        },
+  );
   db.mock(Session, "findOne", () => ({ _id: sessionId, userId: db.userId }));
   db.mock(Role, "find", () => ({
     toArray: async () => [
@@ -165,17 +174,43 @@ async function setup(t) {
     "findOne",
     (f) => db.currentState().reports.find((r) => matches(r, f)) ?? null,
   );
+  const selected = (f) =>
+    db.reports.filter(
+      (r) =>
+        r.employeeId.equals(f.employeeId) &&
+        r.reportDate >= f.reportDate.$gte &&
+        r.reportDate < f.reportDate.$lt &&
+        (!f.status || f.status === r.status),
+    );
+  db.mock(Report, "countDocuments", (f) => {
+    if (db.readFailure) throw db.readFailure;
+    return selected(f).length;
+  });
+  db.mock(Report, "find", (f, options) => {
+    assert.deepEqual(options.sort, { reportDate: -1 });
+    assert.deepEqual(
+      Object.keys(options.projection).sort(),
+      "_id reportDate status __v submittedAt createdAt updatedAt managerFeedback.reviewedAt"
+        .split(" ")
+        .sort(),
+    );
+    const skip = options.skip ?? 0;
+    return {
+      toArray: async () =>
+        selected(f)
+          .sort((a, b) => b.reportDate - a.reportDate)
+          .slice(skip, skip + options.limit),
+    };
+  });
   db.mock(Report, "insertOne", async (r) => {
     if (db.insertError) throw db.insertError;
     if (
-      db
-        .currentState()
-        .reports.some((other) =>
-          matches(other, {
-            employeeId: r.employeeId,
-            reportDate: r.reportDate,
-          }),
-        )
+      db.currentState().reports.some((other) =>
+        matches(other, {
+          employeeId: r.employeeId,
+          reportDate: r.reportDate,
+        }),
+      )
     )
       throw Object.assign(Error(), {
         code: 11000,
@@ -185,11 +220,23 @@ async function setup(t) {
     return { insertedId: r._id };
   });
   db.mock(Report, "findOneAndUpdate", (f, u) => {
+    if (Object.hasOwn(f, "managerFeedback")) {
+      assert.equal(f.managerFeedback, null);
+      assert.deepEqual(Object.keys(u.$set).sort(), [
+        "managerFeedback",
+        "updatedAt",
+      ]);
+    }
     const rows = db.currentState().reports;
     const i = rows.findIndex(
       (r) => matches(r, f) && r.status === f.status && r.__v === f.__v,
     );
-    if (i < 0) return null;
+    if (
+      i < 0 ||
+      db.miss ||
+      (Object.hasOwn(f, "managerFeedback") && rows[i].managerFeedback)
+    )
+      return null;
     return (rows[i] = { ...rows[i], ...u.$set, __v: rows[i].__v + u.$inc.__v });
   });
   db.call = async (
@@ -566,4 +613,486 @@ test("active session permits drafts and draft editing, submitted evidence surviv
   assert.equal(evidence.report.completedTasks, "");
   assert.equal(evidence.attendanceStatus, "CLOCKED_IN");
   assert.equal(evidence.canSubmitIndependently, false);
+});
+
+import { historyQuery } from "#src/modules/workReports/history";
+import { recordInitialManagerFeedback as feedback } from "#src/modules/workReports/feedback";
+import {
+  leaveTransaction,
+  resolveEmployee,
+} from "#src/modules/leaves/services/leaveTransaction";
+
+function stored(db, date = day, status = "DRAFT") {
+  const instant = new Date(date + "T04:00:00Z");
+  const row = {
+    _id: id(),
+    employeeId: db.employeeId,
+    reportDate: new Date(date),
+    status,
+    completedTasks: "private content",
+    ongoingActivities: "reading",
+    pendingWork: "docs",
+    challenges: "",
+    managerFeedback: null,
+    submittedAt: status === "SUBMITTED" ? instant : null,
+    createdAt: instant,
+    updatedAt: instant,
+    __v: 1,
+  };
+  db.reports.push(row);
+  return row;
+}
+function review(db, overrides = {}) {
+  return feedback({
+    reportId: db.reports[0]._id,
+    employeeId: db.employeeId,
+    reviewerUserId: db.reviewer._id,
+    remarks: " Good ",
+    ...overrides,
+  });
+}
+
+test("canonical filter boundaries across organization midnight, leap year and supported extremes", () => {
+  const now = new Date("2026-12-31T18:30:00Z");
+  assert.equal(historyQuery({}, now).year, 2027);
+  assert.equal(historyQuery({}, new Date(+now - 1)).year, 2026);
+  for (const [year, month, start, end] of [
+    ["1000", undefined, "1000-01-01", "1001-01-01"],
+    ["9999", "12", "9999-12-01", "+010000-01-01"],
+    ["2028", "02", "2028-02-01", "2028-03-01"],
+    ["2027", "1", "2027-01-01", "2027-02-01"],
+    ["2027", "12", "2027-12-01", "2028-01-01"],
+  ]) {
+    const query = historyQuery(month ? { year, month } : { year }, now);
+    assert.equal(+query.reportDate.$gte, +new Date(start));
+    assert.equal(+query.reportDate.$lt, +new Date(end));
+  }
+  assert.equal(historyQuery({ limit: "100", page: "4" }, now).offset, 300);
+  for (const value of [[], {}, null, 1])
+    assert.throws(() => historyQuery({ month: value }, now));
+});
+test("history and detail reject unsupported query shapes and unauthorized requests", async (t) => {
+  const db = await setup(t);
+  for (const path of ["", "/" + id()]) {
+    await db.call("GET", path, 401, undefined, "bad");
+    db.permissions = [];
+    await db.call("GET", path, 403);
+    db.permissions = [P.WORK_REPORT_READ_OWN];
+    await db.call("GET", path + "?employeeId=x", 400);
+  }
+  for (const q of [
+    "year=",
+    "year=0999",
+    "year=10000",
+    "year=2e03",
+    "year=2027&year=2027",
+    "month=13",
+    "month=0",
+    "month=1.1",
+    "month[]=1",
+    "month[x]=1",
+    "status=draft",
+    "status=MISSING",
+    "status=SUBMITTED&status=DRAFT",
+    "page=0",
+    "page=-1",
+    "page=9007199254740991",
+    "limit=101",
+    "limit=1.5",
+    "limit=0",
+    "userId=x",
+    "$where=1",
+  ])
+    await db.call("GET", "?" + q, 400);
+  await db.call("GET", "/invalid", 400);
+  await db.call("GET", "/today", 200);
+  await db.call("POST", "/" + id() + "/feedback", 404);
+});
+test("owned history uses bounded filters, count, date order and private summary", async (t) => {
+  const db = await setup(t);
+  const r = stored(db, day, "SUBMITTED");
+  r.managerFeedback = {
+    reviewedBy: id(),
+    remarks: "private feedback",
+    reviewedAt: new Date(),
+  };
+  stored(db, "2027-01-01");
+  stored(db, "2027-02-01");
+  stored(db, "2026-12-31");
+  stored(db, "2027-01-03").employeeId = id();
+  const get = async (q) => (await db.call("GET", q, 200)).data;
+  const data = await get("");
+  assert.equal(data.year, 2027);
+  assert.equal(data.status, null);
+  assert.equal(data.month, null);
+  assert.deepEqual(
+    data.reports.map((r) => r.reportDate),
+    ["2027-02-01", day, "2027-01-01"],
+  );
+  assert.equal(data.reports[2].submittedAt, null);
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /private|reviewedBy|employeeId|__v|_id|completedTasks|pendingWork|ongoingActivities|challenges|Coordination/,
+  );
+  const filtered = await get("?year=2027&month=01&status=SUBMITTED");
+  assert.equal(filtered.reports[0].id, String(r._id));
+  assert.equal(filtered.reports[0].hasManagerFeedback, true);
+  assert.equal(filtered.reports.length, 1);
+  assert.deepEqual((await get("?month=1&page=3&limit=1")).pagination, {
+    page: 3,
+    limit: 1,
+    totalReports: 2,
+    totalPages: 2,
+  });
+  assert.equal((await get("?limit=1&page=2")).reports[0].reportDate, day);
+  assert.equal((await get("?year=2000")).pagination.totalPages, 0);
+  assert.equal((await get("?page=99")).reports.length, 0);
+  assert.equal(db.attempts, 0);
+  assert.ok(
+    db.calls.every((c) =>
+      /^(Employee|DailyWorkReport|Role|User|Session)\./.test(c),
+    ),
+  );
+});
+test("details preserve expired drafts, ownership and integrity", async (t) => {
+  const db = await setup(t),
+    r = stored(db, "2026-12-01");
+  const path = "/" + r._id;
+  db.employee.joiningDate = null;
+  const read = async () => (await db.call("GET", path, 200)).data;
+  assert.equal(
+    (await read()).availability.unavailableReason,
+    "DWR_JOINING_DATE_MISSING",
+  );
+  db.employee.joiningDate = new Date("2026-01-01");
+  const rollout = env.DWR_ROLLOUT_DATE;
+  try {
+    env.DWR_ROLLOUT_DATE = null;
+    assert.equal((await read()).availability.canUpdateDraft, false);
+    env.DWR_ROLLOUT_DATE = new Date("2026-01-01");
+    const expired = await read();
+    assert.equal(
+      expired.availability.unavailableReason,
+      "DWR_HISTORICAL_WINDOW_EXCEEDED",
+    );
+    assert.equal(expired.report.status, "DRAFT");
+    assert.equal(expired.report.managerFeedback, null);
+  } finally {
+    env.DWR_ROLLOUT_DATE = rollout;
+  }
+  r.__v = -1;
+  await db.call("GET", path, 500);
+  r.__v = 1;
+  r.employeeId = id();
+  assert.deepEqual(
+    await db.call("GET", path, 404),
+    await db.call("GET", "/" + id(), 404),
+  );
+  db.employee = null;
+  await db.call("GET", path, 404);
+  await db.call("GET", "", 404);
+  assert.equal(db.attempts, 0);
+});
+test("draft actions reflect current calendar, coverage, Attendance, permissions and optional failure", async (t) => {
+  const db = await setup(t),
+    r = stored(db);
+  const read = async () =>
+    (await db.call("GET", "/" + r._id, 200)).data.availability;
+  assert.equal((await read()).canSubmitIndependently, true);
+  db.attendance.push({
+    employeeId: db.employeeId,
+    date: new Date(day),
+    clockInAt: new Date(),
+  });
+  assert.equal((await read()).canUpdateDraft, true);
+  assert.equal((await read()).canSubmitIndependently, false);
+  db.attendance[0].clockOutAt = new Date();
+  assert.equal((await read()).canSubmitIndependently, true);
+  db.permissions = [P.WORK_REPORT_READ_OWN];
+  assert.equal((await read()).canUpdateDraft, false);
+  assert.equal((await read()).canSubmitIndependently, false);
+  db.permissions = Object.values(P);
+  db.holidays.push({ date: new Date(day) });
+  assert.equal((await read()).unavailableReason, "DWR_HOLIDAY");
+  db.holidays = [];
+  db.requests = [leave(db, "FIRST_HALF")];
+  assert.equal((await read()).canUpdateDraft, true);
+  db.requests.push(leave(db, "SECOND_HALF"));
+  assert.equal((await read()).canUpdateDraft, false);
+  db.requests = [];
+  db.attendance[0].clockInAt = "invalid";
+  assert.equal(
+    (await read()).unavailableReason,
+    "DWR_AVAILABILITY_UNAVAILABLE",
+  );
+  db.attendance = [];
+  db.metadata.indexes = [];
+  Report.db.emit("disconnected");
+  assert.equal((await read()).unavailableReason, "DWR_STORAGE_NOT_READY");
+  assert.equal(db.attempts, 0);
+});
+test("incomplete past session, weekly off and changed joining date", async (t) => {
+  const db = await setup(t),
+    r = stored(db, "2027-01-01");
+  const read = async () =>
+    (await db.call("GET", "/" + r._id, 200)).data.availability;
+  db.attendance.push({
+    employeeId: db.employeeId,
+    date: r.reportDate,
+    clockInAt: new Date("2027-01-01T05:00Z"),
+  });
+  assert.equal((await read()).canSubmitIndependently, true);
+  r.reportDate = new Date("2027-01-03");
+  assert.equal((await read()).unavailableReason, "DWR_WEEKLY_OFF");
+  db.employee.joiningDate = new Date("2028-01-01");
+  assert.equal((await read()).canUpdateDraft, false);
+});
+
+test("one-time feedback preserves historical content and increments public revision with private reviewer", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  const row = stored(db, "2024-02-29", "SUBMITTED");
+  const original = { ...row };
+  const result = await review(db, {
+    remarks: "  " + "x".repeat(500) + "  ",
+    reviewedAt: new Date(0),
+  });
+  assert.equal(result.report.version, 2);
+  assert.deepEqual(result.report.managerFeedback, {
+    remarks: "x".repeat(500),
+    reviewedAt: new Date().toISOString(),
+  });
+  for (const key of Object.keys(original).filter(
+    (k) => !["updatedAt", "__v", "managerFeedback"].includes(k),
+  ))
+    assert.deepEqual(db.reports[0][key], original[key]);
+  assert.ok(db.reports[0].managerFeedback.reviewedBy.equals(db.reviewer._id));
+  await assert.rejects(review(db), /DWR_FEEDBACK_ALREADY_EXISTS/);
+  db.review = false;
+  const data = (await db.call("GET", "/" + row._id, 200)).data;
+  assert.deepEqual(data.report, result.report);
+  assert.equal(data.availability.canUpdateDraft, false);
+  assert.equal(data.availability.canSubmitIndependently, false);
+  assert.doesNotMatch(JSON.stringify(data), /reviewedBy|employeeId|__v|_id/);
+  assert.equal(
+    (await db.call("GET", "?year=2024", 200)).data.reports[0]
+      .hasManagerFeedback,
+    true,
+  );
+  assert.equal(db.calls.filter((c) => c === "Holiday.findOne").length, 0);
+});
+test("explicit scope, reviewer integrity, submission metadata and remarks required", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  const row = stored(db);
+  for (const remarks of ["", "  ", 1, null, [], {}, "x".repeat(501)])
+    await assert.rejects(review(db, { remarks }), /DWR_INVALID_FEEDBACK/);
+  await assert.rejects(
+    review(db, { reviewerUserId: "bad" }),
+    /DWR_INVALID_FEEDBACK/,
+  );
+  await assert.rejects(review(db, { reportId: id() }), { statusCode: 404 });
+  await assert.rejects(
+    review(db, { reviewerUserId: id() }),
+    /DWR_REVIEWER_NOT_FOUND/,
+  );
+  db.reviewer.status = "INACTIVE";
+  await assert.rejects(review(db), /DWR_REVIEWER_NOT_FOUND/);
+  db.reviewer.status = "ACTIVE";
+  await assert.rejects(review(db), /DWR_FEEDBACK_REQUIRES_SUBMITTED_REPORT/);
+  row.status = "SUBMITTED";
+  await assert.rejects(review(db), { statusCode: 500 });
+  row.submittedAt = new Date(+new Date() + 1000);
+  await assert.rejects(review(db), /DWR_INVALID_FEEDBACK/);
+  row.submittedAt = new Date();
+  row.__v = Number.MAX_SAFE_INTEGER;
+  await assert.rejects(review(db), /DWR_VERSION_CONFLICT/);
+  row.__v = 1;
+  row.employeeId = id();
+  await assert.rejects(review(db), { statusCode: 404 });
+  assert.equal(row.managerFeedback, null);
+});
+test("feedback race, conditional miss and abort preserve the original or winning review", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  const row = stored(db, day, "SUBMITTED");
+  db.miss = true;
+  await assert.rejects(review(db), /DWR_VERSION_CONFLICT/);
+  db.miss = false;
+  db.beforeCommit = Error("abort");
+  await assert.rejects(review(db), { statusCode: 500 });
+  assert.equal(db.reports[0].managerFeedback, null);
+  assert.equal(db.reports[0].__v, 1);
+  db.beforeCommit = null;
+  db.attempts = 0;
+  db.retry = () => {
+    db.reports[0] = {
+      ...row,
+      __v: 2,
+      managerFeedback: {
+        remarks: "winner",
+        reviewedBy: id(),
+        reviewedAt: new Date(),
+      },
+    };
+  };
+  await assert.rejects(review(db), /DWR_FEEDBACK_ALREADY_EXISTS/);
+  assert.equal(db.reports[0].managerFeedback.remarks, "winner");
+  assert.equal(db.reports[0].__v, 2);
+});
+test("supplied coordinated session is reused and readiness fails closed", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  stored(db, day, "SUBMITTED");
+  await leaveTransaction(async (session) => {
+    await resolveEmployee({ _id: db.employeeId }, session);
+    return review(db, { session });
+  });
+  assert.equal(db.attempts, 1);
+  assert.equal(db.ended, 1);
+  db.metadata.indexes = [];
+  Report.db.emit("disconnected");
+  await assert.rejects(review(db), { statusCode: 503 });
+  assert.equal(db.attempts, 1);
+});
+
+test("detail reflects opposite permissions separately and matches today's public serializer", async (t) => {
+  const db = await setup(t),
+    r = stored(db);
+  const get = async () => (await db.call("GET", "/" + r._id, 200)).data;
+  for (const [permission, edit, submit] of [
+    [P.WORK_REPORT_SUBMIT_OWN, false, true],
+    [P.WORK_REPORT_UPDATE_OWN, true, false],
+  ]) {
+    db.permissions = [P.WORK_REPORT_READ_OWN, permission];
+    const detail = await get();
+    const today = (await db.call("GET", "/today", 200)).data;
+    assert.deepEqual(detail.report, today.report);
+    assert.equal(detail.availability.canUpdateDraft, edit);
+    assert.equal(detail.availability.canSubmitIndependently, submit);
+  }
+  db.employee.joiningDate = undefined;
+  assert.equal((await get()).availability.canUpdateDraft, false);
+  db.employee.joiningDate = new Date("2026-01-01");
+  r.reportDate = new Date("2027-01-05");
+  assert.equal((await get()).availability.unavailableReason, "DWR_FUTURE_DATE");
+  r.completedTasks = { bad: true };
+  await db.call("GET", "/" + r._id, 500);
+});
+
+test("historical query failures stay errors and metadata failures preserve stored evidence", async (t) => {
+  const db = await setup(t),
+    r = stored(db);
+  db.metadata.listCollections = () => {
+    throw Error("metadata");
+  };
+  const data = (await db.call("GET", "/" + r._id, 200)).data;
+  assert.equal(data.report.id, String(r._id));
+  assert.equal(data.availability.canUpdateDraft, false);
+  assert.equal(
+    (await db.call("GET", "?status=DRAFT", 200)).data.reports.length,
+    1,
+  );
+  db.readFailure = Object.assign(Error("redacted"), {
+    name: "MongoNetworkError",
+  });
+  const failed = await db.call("GET", "", 503);
+  assert.doesNotMatch(JSON.stringify(failed), /redacted/);
+});
+
+test("actual HTTP feedback privacy and today's static route after independent submission", async (t) => {
+  const db = await setup(t);
+  const r = (
+    await db.call("POST", "", 201, { reportDate: day, completedTasks: "done" })
+  ).data.report;
+  await db.call("POST", "/" + r.id + "/submit", 200, { version: 0 });
+  db.review = true;
+  await review(db);
+  db.review = false;
+  const today = (await db.call("GET", "/today", 200)).data;
+  const detail = (await db.call("GET", "/" + r.id, 200)).data;
+  assert.deepEqual(today.report, detail.report);
+  assert.equal(today.report.version, 2);
+  assert.deepEqual(Object.keys(today.report.managerFeedback).sort(), [
+    "remarks",
+    "reviewedAt",
+  ]);
+  assert.doesNotMatch(JSON.stringify(today), /reviewedBy|employeeId|__v|_id/);
+});
+test("review targets explicit owner, rejects invalid transaction and ignores supplied timestamps", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  stored(db, day, "SUBMITTED");
+  await assert.rejects(
+    review(db, { session: { inTransaction: () => false } }),
+    /DWR_TRANSACTION_REQUIRED/,
+  );
+  await assert.rejects(review(db, { employeeId: "bad" }), { statusCode: 400 });
+  await assert.rejects(review(db, { reportId: "bad" }), { statusCode: 400 });
+  await assert.rejects(review(db, { reviewerUserId: null }), {
+    statusCode: 400,
+  });
+  db.employee = null;
+  await assert.rejects(review(db), { statusCode: 404 });
+});
+
+test("individual actions use the same three-calendar-day limit across years", async (t) => {
+  const db = await setup(t),
+    row = stored(db, "2027-01-01");
+  db.employee.joiningDate = new Date("2026-01-01");
+  const data = async () => (await db.call("GET", "/" + row._id, 200)).data;
+  const rollout = env.DWR_ROLLOUT_DATE;
+  try {
+    env.DWR_ROLLOUT_DATE = new Date("2026-01-01");
+    assert.equal((await data()).availability.canUpdateDraft, true);
+    row.reportDate = new Date("2026-12-31");
+    assert.equal(
+      (await data()).availability.unavailableReason,
+      "DWR_HISTORICAL_WINDOW_EXCEEDED",
+    );
+  } finally {
+    env.DWR_ROLLOUT_DATE = rollout;
+  }
+});
+test("feedback cannot precede submission or advance an exhausted public version", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  const row = stored(db, day, "SUBMITTED");
+  row.submittedAt = new Date(Date.now() + 1);
+  await assert.rejects(review(db), /DWR_INVALID_FEEDBACK/);
+  row.submittedAt = new Date();
+  row.__v = Number.MAX_SAFE_INTEGER;
+  await assert.rejects(review(db), /DWR_VERSION_CONFLICT/);
+  assert.equal(row.managerFeedback, null);
+  assert.equal(db.calls.includes("DailyWorkReport.findOneAndUpdate"), false);
+});
+test("owned details and list stay read-only after eligibility changes and with no matching documents", async (t) => {
+  const db = await setup(t);
+  const empty = (await db.call("GET", "", 200)).data;
+  assert.deepEqual(empty.pagination, {
+    page: 1,
+    limit: 20,
+    totalReports: 0,
+    totalPages: 0,
+  });
+  assert.deepEqual(empty.reports, []);
+  const r = stored(db, day, "SUBMITTED");
+  db.employee.joiningDate = null;
+  db.holidays.push({ date: r.reportDate });
+  db.requests.push(leave(db, "FULL_DAY"));
+  const detail = (await db.call("GET", "/" + r._id, 200)).data;
+  assert.equal(detail.availability.unavailableReason, "DWR_ALREADY_SUBMITTED");
+  assert.equal(detail.report.version, 1);
+  assert.equal(db.attempts, 0);
+  assert.equal(db.reports.length, 1);
+  assert.equal(db.calls.includes("Holiday.findOne"), false);
+});
+test("an explicit employee scope cannot redirect a review to someone else's report", async (t) => {
+  const db = await setup(t);
+  db.review = true;
+  const row = stored(db, day, "SUBMITTED");
+  row.employeeId = id();
+  await assert.rejects(review(db), { statusCode: 404 });
+  assert.equal(db.reports[0].managerFeedback, null);
+  assert.equal(db.employee.leaveCoordinationVersion, 3);
 });

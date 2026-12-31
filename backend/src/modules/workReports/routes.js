@@ -11,6 +11,8 @@ import {
 import { parseInput } from "#src/modules/workReports/validation";
 import { todayReport, mutateReport } from "#src/modules/workReports/service";
 
+import { history, details } from "./history.js";
+
 const router = Router();
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
@@ -20,12 +22,8 @@ router.get(
   "/today",
   authorize(p.WORK_REPORT_READ_OWN),
   rejectQuery,
+  rejectBody,
   async (req, res) => {
-    if (
-      req.headers["transfer-encoding"] ||
-      Number(req.headers["content-length"]) > 0
-    )
-      throw new ApiError(400, "Unexpected request body.");
     res.json(
       new ApiResponse(
         200,
@@ -35,6 +33,42 @@ router.get(
     );
   },
 );
+function rejectBody(req, res, next) {
+  if (
+    req.headers["transfer-encoding"] ||
+    Number(req.headers["content-length"]) > 0
+  )
+    throw new ApiError(400, "Unexpected request body.");
+  next();
+}
+
+const readOwn = authorize(p.WORK_REPORT_READ_OWN);
+router.get("/", readOwn, rejectBody, async (req, res) => {
+  res.json(
+    new ApiResponse(
+      200,
+      await history(req.auth, req.query),
+      "Work report history retrieved successfully.",
+    ),
+  );
+});
+router.get(
+  "/:id",
+  readOwn,
+  rejectQuery,
+  rejectBody,
+  validateRequestId,
+  async (req, res) => {
+    res.json(
+      new ApiResponse(
+        200,
+        await details(req.auth, req.params.id),
+        "Work report retrieved successfully.",
+      ),
+    );
+  },
+);
+
 for (const [method, path, action, permission, message] of [
   [
     "post",

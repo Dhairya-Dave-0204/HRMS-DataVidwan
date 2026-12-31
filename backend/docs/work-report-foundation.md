@@ -75,3 +75,69 @@ widget. The current create control already uses the create permission.
 11 new offline tests exercise policy, window, eligibility, document invariants, indexes and
 additive provisioning. Full backend suite 326 passed, auth checks 28 passed, frontend suite
 83 passed (437 distinct checks). Database validation remains developer-controlled.
+
+## Stage 11D initial manager feedback
+
+Internal import from src/modules/workReports/feedback.js
+
+~~~js
+await recordInitialManagerFeedback({
+  reportId, employeeId, reviewerUserId, remarks, session
+});
+~~~
+
+The future administrative caller must authorize the specific reviewer and employee
+relationship or permitted organization scope, including any self-review restrictions.
+Pass trusted IDs and a string of 1–500 characters after trimming. The operation checks
+an ACTIVE User as an identity integrity condition. Authorization belongs to the caller.
+The server captures reviewedAt once before retries. It must be at least submittedAt.
+Historical submissions can receive initial feedback regardless of employee eligibility.
+The result is { report } using the public employee serializer. A supplied transaction
+may still abort after the result is produced. Publish the result only after commit.
+
+When session is omitted the operation verifies the existing five-second storage readiness
+policy, opens the existing snapshot/majority transaction, resolves Employee by _id and
+acquires leaveCoordinationVersion. When passing a session, the caller must first establish
+readiness outside the transaction and acquire the same employee coordination in that
+active transaction. The operation checks readiness, requires an active transaction and
+reuses it for all dependent reads and the conditional write. Propagate every failure
+out of the transaction callback so the driver can retry or abort. Keep authorization
+checks authoritative across retries and defer notifications until commit.
+
+The service validates the stored submission, full candidate and returned record. It matches
+employee, report ID, SUBMITTED status, existing __v and null or absent managerFeedback.
+It sets only the feedback subdocument, allows Mongoose to update updatedAt, and increments
+__v once. The public version includes this revision. Original content, date, creation and
+submission timestamps and identity stay locked. Concurrent losers must reconcile the
+conflict. This operation supports one review for the lifetime of the report.
+
+| Internal failure | Status |
+| --- | --- |
+| DWR_INVALID_FEEDBACK including time before submission | 400 |
+| Missing employee or scoped report, DWR_REVIEWER_NOT_FOUND (also inactive) | 404 |
+| DWR_FEEDBACK_REQUIRES_SUBMITTED_REPORT, DWR_FEEDBACK_ALREADY_EXISTS, DWR_VERSION_CONFLICT | 409 |
+| Invalid stored report or failed persisted invariants | 500 |
+| DWR_STORAGE_NOT_READY, DWR_TRANSACTION_REQUIRED or transaction unavailable | 503 |
+
+History and detail use WORK_REPORT_READ_OWN. See [employee API guide](work-report-api.md)
+for examples, permissions and the existing setup sequence. Year and month queries use the
+existing dailyworkreports indexes. The history summary projects managerFeedback.reviewedAt
+to indicate presence. Full serialization returns remarks and reviewedAt only. An expired
+draft stays a draft. Derive reporting compliance separately in a later reporting module.
+
+## Deferred verification
+
+Stage 11F setup requires verified joining dates, a chosen rollout, the intended development
+database, effective permissions and the existing DWR initialization and inspection procedure.
+Inspect both physical indexes and use explain on representative employee/date and
+employee/status/date filters with descending dates and bounded pages. Check examined keys
+and documents, blocking sorts and concurrent count/page drift. Verify simultaneous initial
+reviews, conditional misses, duplicate prevention, driver retries, session rollback and
+the final persisted version on authorized isolated infrastructure. Offline fixtures exercise
+service decisions and simulated transaction outcomes. Physical plans and write conflicts
+remain pending.
+
+For Stage 11E reuse the owned lookup, content and public version checks, conditional DRAFT
+finalization, serializer, storage check and employee coordination. Keep Attendance and
+submission in one transaction. A stale public version can reflect a review. Fetch current
+details and reconcile existing submitted evidence before deciding whether a retry is needed.

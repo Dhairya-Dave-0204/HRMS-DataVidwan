@@ -53,7 +53,7 @@ export function serializeReport(r) {
   };
 }
 
-async function context(employee, date, today, session) {
+function eligibility(employee, date, today) {
   if (
     employee.joiningDate != null &&
     (!(employee.joiningDate instanceof Date) ||
@@ -64,6 +64,29 @@ async function context(employee, date, today, session) {
     employee.joiningDate,
     env.DWR_ROLLOUT_DATE,
   );
+  const age = (today - date) / 86400000;
+  const reason = !env.DWR_ROLLOUT_DATE
+    ? "DWR_NOT_CONFIGURED"
+    : !start
+      ? "DWR_JOINING_DATE_MISSING"
+      : date < start
+        ? "DWR_ELIGIBILITY_NOT_STARTED"
+        : age < 0
+          ? "DWR_FUTURE_DATE"
+          : age > policy.historicalDays
+            ? "DWR_HISTORICAL_WINDOW_EXCEEDED"
+            : null;
+  return { start, age, boundary: reason };
+}
+
+async function context(
+  employee,
+  date,
+  today,
+  session,
+  eligibilityState = eligibility(employee, date, today),
+) {
+  const { start, age, boundary } = eligibilityState;
   const holiday = await isOrganizationHoliday(date, session);
   const dayType = holiday
     ? "HOLIDAY"
@@ -90,24 +113,15 @@ async function context(employee, date, today, session) {
           attendance.clockOutAt < attendance.clockInAt)))
   )
     fail("Invalid attendance record.", 500);
-  const age = (today - date) / 86400000;
-  const reason = !env.DWR_ROLLOUT_DATE
-    ? "DWR_NOT_CONFIGURED"
-    : !start
-      ? "DWR_JOINING_DATE_MISSING"
-      : date < start
-        ? "DWR_ELIGIBILITY_NOT_STARTED"
-        : age < 0
-          ? "DWR_FUTURE_DATE"
-          : age > policy.historicalDays
-            ? "DWR_HISTORICAL_WINDOW_EXCEEDED"
-            : holiday
-              ? "DWR_HOLIDAY"
-              : dayType === "WEEKLY_OFF"
-                ? "DWR_WEEKLY_OFF"
-                : days === 1
-                  ? "DWR_APPROVED_FULL_DAY_LEAVE"
-                  : null;
+  const reason =
+    boundary ??
+    (holiday
+      ? "DWR_HOLIDAY"
+      : dayType === "WEEKLY_OFF"
+        ? "DWR_WEEKLY_OFF"
+        : days === 1
+          ? "DWR_APPROVED_FULL_DAY_LEAVE"
+          : null);
   const attendanceStatus = !attendance
     ? "NOT_CLOCKED_IN"
     : attendance.clockOutAt
@@ -118,8 +132,41 @@ async function context(employee, date, today, session) {
   return { start, reason, dayType, days, attendanceStatus };
 }
 
-const currentDay = (now) =>
+export const currentDay = (now) =>
   parseCalendarDate(organizationTime(now, policy.timezone).date);
+
+function actions(auth, report, reason, active) {
+  return {
+    canUpdateDraft:
+      !reason &&
+      report?.status === "DRAFT" &&
+      auth.permissions.includes(p.WORK_REPORT_UPDATE_OWN),
+    canSubmitIndependently:
+      !reason &&
+      !active &&
+      report?.status === "DRAFT" &&
+      auth.permissions.includes(p.WORK_REPORT_SUBMIT_OWN),
+    unavailableReason: reason,
+    independentSubmissionUnavailableReason:
+      reason ?? (active ? "ACTIVE_ATTENDANCE_REQUIRES_CLOCK_OUT" : null),
+  };
+}
+
+export async function draftAvailability(auth, employee, report, today) {
+  if (report.status === "SUBMITTED")
+    return actions(auth, report, "DWR_ALREADY_SUBMITTED", false);
+  try {
+    const state = eligibility(employee, report.reportDate, today);
+    if (state.boundary) return actions(auth, report, state.boundary, false);
+    const ctx = await context(employee, report.reportDate, today, null, state);
+    const reason =
+      ctx.reason ?? ((await storageReady()) ? null : "DWR_STORAGE_NOT_READY");
+    return actions(auth, report, reason, ctx.attendanceStatus === "CLOCKED_IN");
+  } catch {
+    // Optional calendar context must never hide an otherwise valid owned report.
+    return actions(auth, report, "DWR_AVAILABILITY_UNAVAILABLE", false);
+  }
+}
 
 export async function todayReport(auth, now = new Date()) {
   const employee = await Employee.findOne({ userId: auth.userId })
@@ -153,18 +200,7 @@ export async function todayReport(auth, now = new Date()) {
     approvedLeaveCoverage: { days: ctx.days },
     canCreateDraft:
       !reason && !report && auth.permissions.includes(p.WORK_REPORT_CREATE_OWN),
-    canUpdateDraft:
-      !reason &&
-      report?.status === "DRAFT" &&
-      auth.permissions.includes(p.WORK_REPORT_UPDATE_OWN),
-    canSubmitIndependently:
-      !reason &&
-      !active &&
-      report?.status === "DRAFT" &&
-      auth.permissions.includes(p.WORK_REPORT_SUBMIT_OWN),
-    unavailableReason: reason,
-    independentSubmissionUnavailableReason:
-      reason ?? (active ? "ACTIVE_ATTENDANCE_REQUIRES_CLOCK_OUT" : null),
+    ...actions(auth, report, reason, active),
     report: serializeReport(report),
     policy: {
       maxSectionLength: policy.maxSectionLength,

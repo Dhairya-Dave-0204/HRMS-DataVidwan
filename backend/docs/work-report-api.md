@@ -234,3 +234,112 @@ HTTP 200
 }
 ~~~
 
+
+## Stage 11D employee history and details
+
+Both GET routes require WORK_REPORT_READ_OWN, use the same authenticated employee scope as
+today and return Cache-Control: no-store. Send a bearer token and omit the request body.
+Only stored DRAFT and SUBMITTED documents appear. Missing dates have no synthetic records.
+Read access survives changes to rollout, joining dates, calendars, Leave and Attendance.
+
+### History
+
+GET /api/v1/work-reports?year=2027&month=01&status=SUBMITTED&page=1&limit=20
+
+~~~json
+{
+  "statusCode": 200,
+  "data": {
+    "year": 2027,
+    "month": 1,
+    "status": "SUBMITTED",
+    "timezone": "Asia/Kolkata",
+    "reports": [{
+      "id": "6a0000000000000000000001",
+      "reportDate": "2027-01-04",
+      "status": "SUBMITTED",
+      "version": 3,
+      "submittedAt": "2027-01-04T11:30:00.000Z",
+      "createdAt": "2027-01-04T06:00:00.000Z",
+      "updatedAt": "2027-01-05T07:00:00.000Z",
+      "hasManagerFeedback": true
+    }],
+    "pagination": {"page":1,"limit":20,"totalReports":1,"totalPages":1},
+    "serverTime": "2027-01-06T04:30:00.000Z"
+  },
+  "message": "Work report history retrieved successfully.",
+  "success": true
+}
+~~~
+
+year defaults to the Kolkata year and accepts four digits 1000 through 9999. month accepts
+1 through 12 including 01 through 09. status accepts exact DRAFT or SUBMITTED. Both omitted
+filters return null in the response. page and limit are positive decimal integers without
+leading zeros, default 1 and 20. The maximum limit is 100. Page and offset must be safe integers.
+The year or month starts inclusively at UTC midnight and ends exclusively at the next boundary.
+History sorts by reportDate descending. Empty results have zero pages. A page past the end
+preserves the requested page and actual totals. Count and page are separate reads, so concurrent
+changes may cause drift. The two existing employee-first indexes match the unfiltered and
+status-filtered sorts. Only summary fields and the nested review time are selected. A draft
+has submittedAt null. No per-row eligibility queries run.
+
+### Owned details
+
+GET /api/v1/work-reports/6a0000000000000000000001
+
+~~~json
+{
+  "statusCode": 200,
+  "data": {
+    "report": {
+      "id": "6a0000000000000000000001",
+      "reportDate": "2027-01-04",
+      "completedTasks": "Completed API integration.",
+      "ongoingActivities": "",
+      "pendingWork": "",
+      "challenges": "",
+      "status": "SUBMITTED",
+      "version": 3,
+      "submittedAt": "2027-01-04T11:30:00.000Z",
+      "managerFeedback": {"remarks":"Good progress.","reviewedAt":"2027-01-05T07:00:00.000Z"},
+      "createdAt": "2027-01-04T06:00:00.000Z",
+      "updatedAt": "2027-01-05T07:00:00.000Z"
+    },
+    "availability": {
+      "canUpdateDraft": false,
+      "canSubmitIndependently": false,
+      "unavailableReason": "DWR_ALREADY_SUBMITTED",
+      "independentSubmissionUnavailableReason": "DWR_ALREADY_SUBMITTED"
+    },
+    "today": "2027-01-06",
+    "timezone": "Asia/Kolkata",
+    "serverTime": "2027-01-06T04:30:00.000Z"
+  },
+  "message": "Work report retrieved successfully.",
+  "success": true
+}
+~~~
+
+The static /today route precedes the ID route. Details accepts exactly 24 hexadecimal digits
+and zero query parameters. The employee serializer returns managerFeedback null before review
+and exposes only remarks and reviewedAt afterwards. Submitted reports skip calendar and readiness
+lookups. Expired drafts retain DRAFT and return DWR_HISTORICAL_WINDOW_EXCEEDED. The two draft
+actions require their own effective permissions. An active clock today blocks independent
+submission alone. An incomplete historical session permits otherwise eligible submission.
+Missing permissions can disable an action even with a null policy reason. Clients must check
+the booleans. Unknown optional context returns DWR_AVAILABILITY_UNAVAILABLE with both actions
+disabled. Missing indexes produce DWR_STORAGE_NOT_READY for otherwise eligible drafts.
+
+400 covers unsupported input, repeated keys, malformed IDs and unsafe offsets. Authentication
+and permission failures return 401 and 403. A missing Employee returns 404. Foreign and unknown
+reports share the same 404. Invalid stored report data returns 500. Required database availability
+failures return 503. A confirmed empty result remains a successful read.
+
+## Stage 11E reconciliation
+
+After a stale edit, another tab's submission, lost response or ambiguous commit, read the
+owned details and compare the public version and status before retrying. Rediscover today's
+identity through /today if needed. On the eventual combined write re-read the authoritative
+report in the coordinated Attendance session. Reuse valid submitted evidence or conditionally
+finalize the draft using the shared content rules and expected version. Preserve feedback
+and serialize the resulting revision. Roll back both operations together on failure.

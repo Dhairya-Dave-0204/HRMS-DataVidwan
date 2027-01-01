@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
@@ -433,9 +434,45 @@ test("combined clock-out checks encoded bytes while preserving valid multibyte d
     Object.fromEntries(u.keys.map((key) => [key, unit.repeat(2000)]));
   const large = full(String.fromCodePoint(0x754c));
   assert.deepEqual(u.validate(large, true), {});
-  assert.match(clock.clockOutSizeError(u.combinedBody(draft, large)), /16 KiB/);
+  assert.equal(clock.clockOutSizeError(u.combinedBody(draft, large)), "");
   assert.equal(clock.clockOutSizeError(u.combinedBody(draft, full("a"))), "");
   assert.equal(clock.clockOutSizeError(u.combinedBody(submitted, large)), "");
   assert.equal(clock.clockOutSizeError(undefined), "");
   assert.equal(large.completedTasks.length, 2000);
+});
+
+test("valid encoded content above 16 KiB fits the clock-out contract", () => {
+  for (const unit of ["ક", "क", "😀ક", "ક\t"]) {
+    const values = Object.fromEntries(
+      u.keys.map((key) => [key, unit.repeat(Math.floor(2000 / unit.length))]),
+    );
+    assert.deepEqual(u.validate(values, true), {});
+    for (const row of [null, draft]) {
+      const body = u.combinedBody(row, values);
+      const raw = JSON.stringify(body);
+      const bytes = Buffer.byteLength(raw, "utf8");
+      assert.equal(new TextEncoder().encode(raw).byteLength, bytes);
+      assert.ok(bytes > 16 * 1024 && bytes <= 64 * 1024);
+      assert.equal(clock.clockOutSizeError(body), "");
+    }
+  }
+});
+
+test("clock-out accepts exactly 64 KiB and retains oversized input for editing", () => {
+  const values = { ...empty, completedTasks: "क".repeat(2000) };
+  const body = u.combinedBody(draft, values);
+  const remaining = 64 * 1024 - Buffer.byteLength(JSON.stringify(body));
+  body.workReport.completedTasks += "x".repeat(remaining);
+  assert.equal(Buffer.byteLength(JSON.stringify(body)), 65536);
+  assert.equal(clock.clockOutSizeError(body), "");
+  body.workReport.completedTasks += "x";
+  const before = JSON.stringify(body);
+  assert.equal(Buffer.byteLength(before), 65537);
+  assert.match(clock.clockOutSizeError(body), /64 KiB/);
+  assert.equal(JSON.stringify(body), before);
+  assert.equal(values.completedTasks.length, 2000);
+  assert.ok(
+    u.validate({ ...values, completedTasks: values.completedTasks + "a" }, true)
+      .completedTasks,
+  );
 });

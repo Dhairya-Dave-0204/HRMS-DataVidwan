@@ -69,11 +69,11 @@ export function buildClockOut(original, fresh, d, user, base, values) {
 }
 export function clockOutSizeError(body) {
   if (!body) return "";
-  // Attendance still applies its own limit to the serialized request.
+  // Match the report JSON parser on the clock-out route.
   const size = new TextEncoder().encode(JSON.stringify(body)).byteLength;
-  if (size <= 16 * 1024) return "";
+  if (size <= 64 * 1024) return "";
   return (
-    "Clock-out allows 16 KiB. This report uses " +
+    "Clock-out allows 64 KiB. This report uses " +
     size.toLocaleString("en-IN") +
     " bytes including JSON. Shorten the text and confirm again."
   );

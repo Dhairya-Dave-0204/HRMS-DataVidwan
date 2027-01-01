@@ -41,7 +41,7 @@ Exact sample request bodies follow in order for a new report, a draft at version
 
 The first operation creates and submits, the second finalizes a draft, and the third retains the submission. All use one POST. The timer runs until confirmed completion, including time spent editing. Cancel before sending leaves the session active. The server supplies the final duration, submission time and version. Reconcile ambiguous outcomes against Attendance and report evidence. A changed version requires review. Unknown state blocks retry until verified. A failed secondary read after confirmed success cannot undo completion. At midnight refresh the current day and contact HR about unresolved earlier sessions.
 
-**Request size.** The work-report mutation router accepts 64 KiB. The inspected Attendance parser still applies 16 KiB to clock-out. The dialog measures UTF-8 JSON bytes before sending and preserves oversized content for revision. Large multibyte or escaped reports may need shortening. This is a rollout limitation for full-length combined submissions. The backend contract and environment were left intact.
+**Request size.** Stage 11F aligned POST /api/v1/attendance/clock-out with standalone report creation and editing. Each accepts up to 64 KiB (65,536 bytes) of JSON. Version-only submission retains its existing parser and schema. Clock-in retains 16 KiB. The dialog measures the UTF-8 byte length of JSON.stringify(body) including escapes and metadata. It preserves oversized text for editing and stops before the POST. Each of the four sections still permits 2,000 JavaScript string units. An oversized transport returns 413. Invalid section content within the transport budget returns 400. Optional clock-out still sends no body and submitted evidence still uses only its ID and version.
 
 ## Developer verification
 
@@ -86,4 +86,12 @@ Use node --check on changed JavaScript modules. The Vite build checks the JSX im
 | G56 | PREPARED — MANUAL EXECUTION REQUIRED | Manual guide above |
 | G57–G58 | PASS | Enforcement and database safety |
 | G59 | PENDING — MANUAL FRONTEND VERIFICATION | Developer browser and live API evidence required |
-| G60 | PREPARED — MANUAL EXECUTION REQUIRED | Resolve the request limit decision and record developer-controlled checks before closure |
+| G60 | PREPARED — MANUAL EXECUTION REQUIRED | Record developer-controlled browser, database and concurrency checks before closure |
+
+## Stage 11F compatibility verification
+
+The approved frontend change covers the clock-out size helper and message, the work report test suite and this guide. The request-size tests use serialized Gujarati, Hindi, mixed emoji and escaped JSON. The backend HTTP fixture separates 2,001-unit section rejection from the 65,536 and 65,537 byte transport boundary. Check the dialog in a developer-controlled browser with a large multilingual report and verify one clock-out request, one submitted report and one completed session.
+
+The pre-11G main chunk measured 494.03 kB minified with the same local tooling. The Stage 11G baseline reached 515.93 kB (157.36 kB gzip). Vite issued “Some chunks are larger than 500 kB after minification.” The default warning threshold is 500 kB. The build succeeded. Carry bundle optimization into the application-wide performance review. Manual browser and isolated database verification remain pending.
+
+Offline verification after the approved compatibility fix passed 418 backend tests, 28 authentication checks and 104 frontend tests. The 541-check baseline grew by seven backend cases and two frontend cases to 550 distinct checks. The 50 date-sensitive checks in each timezone are reruns. F60 through F68 cover the preserved standalone routes, aligned clock-out parser and frontend, approved scope, retained text, baseline, build warning and 11G regression coverage. These checks use isolated HTTP fixtures, client adapters and static review. Browser behavior, live persistence and transaction concurrency still require independent evidence.

@@ -1,3 +1,4 @@
+import ClockOutWorkReport from "./components/ClockOutWorkReport";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -33,14 +34,18 @@ export default function Attendance() {
     return null;
   const canCreate = hasPermission(user, PERMISSIONS.ATTENDANCE_CREATE_OWN);
   return (
-    <EmployeeAttendance key={user.id + ":" + canCreate} canCreate={canCreate} />
+    <EmployeeAttendance
+      user={user}
+      key={user.id + ":" + user.permissions.join()}
+      canCreate={canCreate}
+    />
   );
 }
 
-function EmployeeAttendance({ canCreate }) {
+function EmployeeAttendance({ canCreate, user }) {
   const [initialDate] = useState(getOrganizationDate);
   const history = useAttendanceHistory();
-  const clock = useTodayAttendance(canCreate, history.refresh);
+  const clock = useTodayAttendance(canCreate, history.refresh, user);
   const today = clock.data?.date ?? history.data?.today ?? initialDate;
   const selected = history.selected ?? today;
   const { tasksByDate, updateTasks } = useCalendarTasks(today);
@@ -69,6 +74,7 @@ function EmployeeAttendance({ canCreate }) {
         </Link>
       </div>
 
+      <ClockOutWorkReport clock={clock} />
       <AttendanceSummary stats={history.data?.statistics} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <AttendanceCalendar

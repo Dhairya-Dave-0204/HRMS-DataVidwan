@@ -36,18 +36,14 @@ const DASHBOARD_SECTIONS = [
   {
     id: "daily-report",
     title: "Daily Work Report",
-    metric: "Submitted",
+    metric: "Daily status",
     subtitle: "Daily report activity",
-    badge: "Completed",
+    badge: "Today",
     icon: ClipboardCheck,
     route: "/employee/daily-work-report",
     routeLabel: "Submit / View Report",
     detailsTitle: "Daily Work Report Status",
-    items: [
-      { label: "Today's Status", value: "Submitted", status: "Verified" },
-      { label: "Tasks Completed", value: "4 Tasks", status: "Sprint 12" },
-      { label: "Monthly Streak", value: "18 Days", status: "Consistent" },
-    ],
+    items: [],
   },
   {
     id: "announcements",

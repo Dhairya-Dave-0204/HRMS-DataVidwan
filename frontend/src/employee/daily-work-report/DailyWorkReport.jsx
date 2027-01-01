@@ -1,96 +1,145 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import toast from "react-hot-toast";
-
 import { useAuth } from "@/core/auth/useAuth";
-import { PERMISSIONS, hasPermission } from "@/core/authorization/permissions";
-
 import {
-  readReports,
-  saveReports,
-} from "@/employee/daily-work-report/utils/reports";
-
+  PERMISSIONS as p,
+  hasPermission,
+} from "@/core/authorization/permissions";
+import { getOrganizationDate } from "@/employee/holidays/holidayDates";
 import {
-  ReportForm,
-  ReportHistory,
-  ReportSummary,
-} from "@/employee/daily-work-report/components/reportComponent.index";
+  loadEditor,
+  useTodayWorkReport,
+  useReportRead,
+} from "./hooks/useWorkReport";
+import { calendarWindow } from "./utils/reports";
+import ReportEditor from "./components/ReportEditor";
+import ReportSummary from "./components/ReportSummary";
+import ReportHistory from "./components/ReportHistory";
 
 export default function DailyWorkReport() {
-  const { user } = useAuth();
-  const canCreate = hasPermission(user, PERMISSIONS.WORK_REPORT_CREATE_OWN);
-  const [reports, setReports] = useState(() => readReports(user.id));
+  const { user, isAuthenticated, isLoading } = useAuth();
+  if (
+    isLoading ||
+    !isAuthenticated ||
+    !user?.id ||
+    !hasPermission(user, p.WORK_REPORT_READ_OWN)
+  )
+    return null;
+  return <Reports key={user.id + ":" + user.permissions.join()} user={user} />;
+}
 
-  function persist(next, message) {
-    try {
-      saveReports(user.id, next);
-    } catch {
-      toast.error(
-        "Cannot save changes. Check browser storage or try a smaller file.",
-      );
+function Reports({ user }) {
+  const [selection, select] = useState("");
+  const [editorEpoch, reset] = useState(0);
+  const [revision, refreshHistory] = useState(0);
+  const [guard, setGuard] = useState({ dirty: false, busy: false });
+  const onDirty = useCallback((dirty, busy) => setGuard({ dirty, busy }), []);
+  const today = useTodayWorkReport(user.id);
+  const date = selection || today.data?.date;
+  const history = useReportRead(loadEditor, selection, selection && user.id);
+  const source = selection
+    ? {
+        ...history,
+        data: history.data &&
+          today.data && { ...history.data, today: today.data },
+        error: history.error || today.error,
+        retry: refresh,
+      }
+    : {
+        ...today,
+        data: today.data && {
+          today: today.data,
+          date,
+          row: today.data.report,
+          permissions: today.data,
+        },
+      };
+  function choose(next) {
+    if (
+      guard.busy ||
+      !today.data ||
+      !calendarWindow(today.data.date).includes(next)
+    )
       return false;
+    if (
+      guard.dirty &&
+      !window.confirm("Discard your unsaved text to switch dates?")
+    )
+      return false;
+    if (next === date && !guard.dirty) {
+      source.retry();
+      return true;
     }
-    setReports(next);
-    toast.success(message);
+    reset((i) => i + 1);
+    select(next === today.data.date ? "" : next);
     return true;
   }
-
-  function submitReport(fields) {
-    const report = {
-      ...fields,
-      id: "dwr-" + Date.now(),
-      submittedAt: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      status: "Submitted",
-    };
-    return persist(
-      [report, ...reports],
-      "Daily work report saved on this device.",
-    );
+  function refresh() {
+    today.retry();
+    if (selection) history.retry();
   }
-
-  function deleteReport(id) {
-    persist(
-      reports.filter((report) => report.id !== id),
-      "Report removed.",
-    );
-  }
-
+  const year = Number((today.data?.date ?? getOrganizationDate()).slice(0, 4));
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">
             Daily Work Report
           </h1>
           <p className="text-sm text-text-secondary">
-            Write your daily work summary or upload work data/files for review.
+            Save progress, submit your report and review previous entries.
           </p>
         </div>
-
         <Link
           to="/employee/dashboard"
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold transition-all duration-200 border rounded-xl cursor-pointer bg-surface border-border text-text-primary hover:border-secondary hover:text-secondary active:scale-95"
+          onClick={(e) => {
+            if (
+              guard.busy ||
+              (guard.dirty && !window.confirm("Discard your unsaved report?"))
+            )
+              e.preventDefault();
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold border rounded-xl bg-surface border-border text-text-primary hover:text-secondary"
         >
           <ArrowLeft size={16} />
-          <span>Back to Dashboard</span>
+          Back to Dashboard
         </Link>
       </div>
-
-      <ReportSummary reports={reports} />
-      <div
-        className={
-          canCreate ? "grid grid-cols-1 gap-6 lg:grid-cols-12" : undefined
-        }
-      >
-        {canCreate && <ReportForm onSubmit={submitReport} />}
+      {today.data ? (
+        <ReportSummary
+          today={today.data}
+          retry={refresh}
+          blocked={guard.busy}
+        />
+      ) : today.error ? (
+        <p role="alert" className="text-error">
+          {today.error}{" "}
+          <button onClick={refresh} className="underline">
+            Refresh today
+          </button>
+        </p>
+      ) : (
+        <p role="status">Checking today’s reporting availability…</p>
+      )}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
+        <ReportEditor
+          key={editorEpoch}
+          source={source}
+          user={user}
+          onDirty={onDirty}
+          onRefresh={refresh}
+          onChange={(next) =>
+            next ? choose(next) : refreshHistory((i) => i + 1)
+          }
+        />
         <ReportHistory
-          reports={reports}
-          onDelete={canCreate ? deleteReport : undefined}
+          scope={user.id}
+          user={user}
+          year={year}
+          refreshToken={revision}
+          onEdit={choose}
+          blocked={guard.busy || !today.data}
         />
       </div>
     </div>

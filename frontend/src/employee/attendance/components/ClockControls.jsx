@@ -33,17 +33,17 @@ export default function ClockControls({ clock }) {
   const dialog = useRef(null);
   const record = data?.attendance;
   const canClockIn = !pending && !loading && data?.canClockIn;
-  const canClockOut = !pending && !loading && data?.canClockOut;
+  const canClockOut =
+    !clock.reporting?.form && !pending && !loading && data?.canClockOut;
 
-  function requestClockOut() {
+  function isEarly() {
     const local = new Date(serverNow(data)).toLocaleTimeString("en-GB", {
       timeZone: data.timezone,
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
     });
-    if (local < data.policy?.expectedClockOut) dialog.current.showModal();
-    else submit("out");
+    return local < data.policy?.expectedClockOut;
   }
 
   return (
@@ -87,6 +87,28 @@ export default function ClockControls({ clock }) {
           )}
         </>
       )}
+      {data?.workReport?.status === "UNAVAILABLE" &&
+        data?.status === "CLOCKED_IN" && (
+          <p role="alert">
+            Report storage or permissions unavailable.{" "}
+            <button
+              className="underline"
+              disabled={pending || loading}
+              onClick={retry}
+            >
+              Refresh Attendance
+            </button>
+          </p>
+        )}
+      {data?.workReport?.requiredForClockOut &&
+        data?.status === "CLOCKED_IN" && (
+          <p>
+            A daily report is required for this session.{" "}
+            {data.workReport.status === "SUBMITTED"
+              ? "Your submission is on file."
+              : "You can complete it at clock-out."}
+          </p>
+        )}
       {canCreate && (
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -101,7 +123,7 @@ export default function ClockControls({ clock }) {
 
           <button
             type="button"
-            onClick={requestClockOut}
+            onClick={() => dialog.current.showModal()}
             disabled={!canClockOut}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white transition-all duration-200 rounded-xl shadow-sm bg-warning hover:opacity-95 hover:shadow-md active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:opacity-45 disabled:hover:shadow-sm disabled:active:scale-100"
           >
@@ -110,7 +132,7 @@ export default function ClockControls({ clock }) {
           </button>
         </div>
       )}
-      {canCreate && canClockOut && (
+      {canCreate && data?.canClockOut && (
         <dialog
           ref={dialog}
           aria-labelledby="early-clockout-title"
@@ -127,7 +149,9 @@ export default function ClockControls({ clock }) {
                     id="early-clockout-title"
                     className="text-base font-bold text-text-primary"
                   >
-                    Early Clock Out Confirmation
+                    {isEarly()
+                      ? "Early Clock Out Confirmation"
+                      : "Confirm Clock Out"}
                   </h3>
                   <p className="text-xs text-text-secondary">
                     Expected clock-out is {data.policy?.expectedClockOut} IST
@@ -146,8 +170,9 @@ export default function ClockControls({ clock }) {
             </div>
 
             <p className="text-sm text-text-secondary">
-              You are clocking out early. Clock Out can only be done once per
-              day. Are you sure you want to confirm Clock Out now?
+              {isEarly() ? "You are clocking out early. " : ""}Clock Out can
+              only be done once per day. Are you sure you want to confirm Clock
+              Out now?
             </p>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">

@@ -355,17 +355,17 @@ test("daily work report navigation, history and submission require the correct p
   };
   assert.doesNotMatch(
     dashboard(null, false, path),
-    /Submitted Reports History/,
+    /Report history/,
   );
   assert.match(dashboard(user, false, path), /Access denied/);
   assert.doesNotMatch(dashboard(user), /href="\/employee\/daily-work-report"/);
   user.permissions.push(PERMISSIONS.WORK_REPORT_READ_OWN);
   const history = dashboard(user, false, path);
-  assert.match(history, /Submitted Reports History/);
+  assert.match(history, /Report history/);
   assert.match(history, /href="\/employee\/daily-work-report"/);
-  assert.doesNotMatch(history, /Submit Daily Report|aria-label="Delete /);
+  assert.doesNotMatch(history, /Submit Report|aria-label="Delete /);
   user.permissions.push(PERMISSIONS.WORK_REPORT_CREATE_OWN);
-  assert.match(dashboard(user, false, path), /Submit Daily Report/);
+  assert.doesNotMatch(dashboard(user, false, path), /Submit Report/);
 });
 
 test("attendance navigation and clock controls respect separate permissions", () => {

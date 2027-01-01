@@ -1,9 +1,10 @@
+import { problem } from "../../daily-work-report/utils/reports";
+import { useReportClockOut } from "./useReportClockOut";
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import {
   clockIn,
-  clockOut,
   getTodayAttendance,
 } from "@/employee/attendance/services/attendanceService";
 
@@ -13,7 +14,7 @@ import {
   todaySnapshot,
 } from "@/employee/attendance/utils/calendar";
 
-export function useTodayAttendance(canCreate, refreshHistory) {
+export function useTodayAttendance(canCreate, refreshHistory, user) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -34,10 +35,9 @@ export function useTodayAttendance(canCreate, refreshHistory) {
         refreshHistory();
       } else if (
         changed ||
-        (previous && (
-          previous.status !== next.status ||
-          JSON.stringify(previous.leave) !== JSON.stringify(next.leave)
-        ))
+        (previous &&
+          (previous.status !== next.status ||
+            JSON.stringify(previous.leave) !== JSON.stringify(next.leave)))
       ) {
         refreshHistory(next.date);
       }
@@ -58,7 +58,8 @@ export function useTodayAttendance(canCreate, refreshHistory) {
         if (!controller.signal.aborted) return accept(result, reconcile);
       } catch (failure) {
         if (controller.signal.aborted) return;
-        setData(null);
+        if (!latest.current || millisecondsToMidnight(latest.current) <= 0)
+          setData(null);
         setError(
           reconcile
             ? "Could not confirm the action. Retry to check attendance."
@@ -111,6 +112,15 @@ export function useTodayAttendance(canCreate, refreshHistory) {
     return () => clearTimeout(timer);
   }, [data, load]);
 
+  const reporting = useReportClockOut(user, {
+    action,
+    read,
+    accept,
+    setPending,
+    refreshHistory,
+    load,
+  });
+
   async function submit(kind) {
     const entering = kind === "in";
     if (
@@ -120,6 +130,7 @@ export function useTodayAttendance(canCreate, refreshHistory) {
       loading ||
       !data ||
       latest.current !== data ||
+      reporting.form ||
       !(entering ? data.canClockIn : data.canClockOut)
     )
       return;
@@ -129,30 +140,28 @@ export function useTodayAttendance(canCreate, refreshHistory) {
       await load();
       return;
     }
+    if (!entering) return reporting.open(data);
     const token = Symbol();
     action.current = token;
     setPending(kind);
     try {
-      const result = await (entering ? clockIn() : clockOut());
+      const result = await clockIn();
       if (action.current !== token) return;
       accept(result, true);
-      toast.success(entering ? "Clocked in." : "Clocked out.");
+      toast.success("Clocked in.");
     } catch (failure) {
       if (action.current !== token) return;
       const result = await load(true);
       if (!result || action.current !== token) return;
       const { status, data: body } = failure.response ?? {};
-      if (status === 409)
-        toast.error(body?.message || "Attendance changed. Check your status.");
+      if (body?.errors?.[0]?.code?.startsWith("DWR_"))
+        toast.error(problem(failure));
+      else if (status === 409)
+        toast.error("Attendance changed. Check your status.");
       else if (status === 403)
         toast.error("You do not have permission to record attendance.");
-      else if (
-        result.date === data.date &&
-        result.status === (entering ? "CLOCKED_IN" : "COMPLETED")
-      ) {
-        toast.success(
-          entering ? "Clock-in confirmed." : "Clock-out confirmed.",
-        );
+      else if (result.date === data.date && result.status === "CLOCKED_IN") {
+        toast.success("Clock-in confirmed.");
       } else {
         toast("Action not confirmed. Your latest attendance is shown.");
       }
@@ -170,6 +179,7 @@ export function useTodayAttendance(canCreate, refreshHistory) {
     loading,
     pending,
     submit,
+    reporting,
     retry: () => load(),
     canCreate,
   };

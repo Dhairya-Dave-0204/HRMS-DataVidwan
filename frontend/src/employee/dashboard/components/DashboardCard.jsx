@@ -38,9 +38,7 @@ export default function DashboardCard({
               : "bg-background text-text-secondary"
           }`}
         >
-          {section.id === "daily-report" && !dailyReportSummary.submittedToday
-            ? "Pending"
-            : section.badge}
+          {section.id === "daily-report" ? "Today" : section.badge}
           <ArrowUpRight size={13} />
         </span>
       </div>
@@ -50,16 +48,14 @@ export default function DashboardCard({
       </p>
       <p className="mt-1 text-xl font-bold text-text-primary">
         {section.id === "daily-report"
-          ? dailyReportSummary.submittedToday
-            ? "Submitted"
-            : "Pending"
+          ? dailyReportSummary.label
           : section.metric}
       </p>
       <p className="mt-1 text-xs text-text-muted line-clamp-1">
         {section.id === "announcements"
           ? `${unreadAnnouncements} unread HR & team notices`
           : section.id === "daily-report"
-            ? `${dailyReportSummary.total} reports logged`
+            ? dailyReportSummary.hint
             : section.subtitle}
       </p>
 

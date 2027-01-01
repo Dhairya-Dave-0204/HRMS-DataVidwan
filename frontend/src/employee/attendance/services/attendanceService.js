@@ -5,9 +5,13 @@ export async function getTodayAttendance({ signal } = {}) {
   return data.data;
 }
 
-export async function getAttendanceHistory({ year, month } = {}, { signal } = {}) {
+export async function getAttendanceHistory(
+  { year, month } = {},
+  { signal } = {},
+) {
   const { data } = await apiClient.get("/attendance/history", {
-    params: { year, month }, signal,
+    params: { year, month },
+    signal,
   });
   return data.data;
 }
@@ -17,7 +21,10 @@ export async function clockIn() {
   return data.data;
 }
 
-export async function clockOut() {
-  const { data } = await apiClient.post("/attendance/clock-out");
+export async function clockOut(input) {
+  const { data } =
+    input && Object.hasOwn(input, "workReport")
+      ? await apiClient.post("/attendance/clock-out", input)
+      : await apiClient.post("/attendance/clock-out");
   return data.data;
 }

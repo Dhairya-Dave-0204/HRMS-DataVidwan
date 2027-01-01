@@ -1,95 +1,207 @@
-import { CheckCircle2, Download, Paperclip, Trash2 } from "lucide-react";
-
+import { useState } from "react";
 import {
-  downloadReport,
-  formatBytes,
-} from "@/employee/daily-work-report/utils/attachments";
+  getWorkReportHistory,
+  getWorkReportById,
+} from "../services/workReportService";
+import { useReportRead } from "../hooks/useWorkReport";
+import { allowed, stamp, reasonText, calendarWindow } from "../utils/reports";
+import EmployeePagination from "@/employee/employees/components/EmployeePagination";
+import ReportDialog from "./ReportDialog";
+import { ReportContent } from "./ReportForm";
 
-export default function ReportHistory({ reports, onDelete }) {
+const field =
+  "w-full bg-background border border-border text-text-primary rounded-xl py-2 px-2";
+export default function ReportHistory({
+  scope,
+  user,
+  refreshToken,
+  onEdit,
+  blocked,
+  year,
+}) {
+  const [filters, set] = useState({
+    year,
+    month: "",
+    status: "",
+    limit: 10,
+    page: 1,
+  });
+  const [id, inspect] = useState(null);
+  const list = useReportRead(
+    getWorkReportHistory,
+    filters,
+    scope + ":" + refreshToken,
+  );
+  const detail = useReportRead(
+    getWorkReportById,
+    id,
+    id && scope + ":" + refreshToken,
+  );
+  const { reports, pagination } = list.data ?? {};
+  const row = detail.data?.report;
+  const flags = detail.data?.availability;
+  const canEdit =
+    row?.status === "DRAFT" &&
+    calendarWindow(detail.data.today).includes(row.reportDate) &&
+    (allowed(user, row, flags).edit || allowed(user, row, flags).submit);
+  function filter(key, value) {
+    set({ ...filters, [key]: value, page: 1 });
+  }
   return (
-    <section className="p-6 border shadow-sm lg:col-span-7 rounded-2xl bg-card border-border space-y-4">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-        <div>
-          <h2 className="text-lg font-bold text-text-primary">
-            Submitted Reports History
-          </h2>
-          <p className="text-xs text-text-secondary">
-            All uploaded work data and text reports.
-          </p>
-        </div>
-        <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-accent-background text-secondary">
-          {reports.length} Total
-        </span>
+    <section className="min-w-0 space-y-4 rounded-2xl border border-border p-4 sm:p-6 shadow-sm bg-card text-sm text-text-secondary">
+      <div className="flex flex-wrap justify-between gap-2 items-center">
+        <h2 className="text-lg font-bold text-text-primary">Report history</h2>
+        <button className="text-primary underline" onClick={list.retry}>
+          Refresh history
+        </button>
       </div>
-
-      {reports.length === 0 ? (
-        <p className="py-10 text-sm text-center text-text-secondary">
-          No daily work reports submitted yet.
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label>
+          Year
+          <select
+            className={field}
+            value={filters.year}
+            onChange={(e) => filter("year", +e.target.value)}
+          >
+            {Array.from({ length: Math.min(year - 999, 100) }, (_, i) => (
+              <option key={i}>{year - i}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Month
+          <select
+            className={field}
+            value={filters.month}
+            onChange={(e) => filter("month", e.target.value)}
+          >
+            <option value="">All months</option>
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i} value={i + 1}>
+                {new Intl.DateTimeFormat("en", {
+                  month: "long",
+                  timeZone: "UTC",
+                }).format(Date.UTC(2000, i, 1))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Status
+          <select
+            className={field}
+            value={filters.status}
+            onChange={(e) => filter("status", e.target.value)}
+          >
+            <option value="">All statuses</option>
+            <option value="DRAFT">Draft</option>
+            <option value="SUBMITTED">Submitted</option>
+          </select>
+        </label>
+        <label>
+          Per page
+          <select
+            className={field}
+            value={filters.limit}
+            onChange={(e) => filter("limit", +e.target.value)}
+          >
+            {[10, 20, 50, 100].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {list.loading ? (
+        <p role="status">Loading report history…</p>
+      ) : list.error ? (
+        <p role="alert">
+          {list.error}{" "}
+          <button className="underline" onClick={list.retry}>
+            Retry history
+          </button>
         </p>
-      ) : (
-        <div className="space-y-3">
-          {reports.map((report) => (
-            <article
-              key={report.id}
-              className="p-4 transition-colors border rounded-xl bg-background border-border hover:border-secondary/50"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+      ) : reports?.length ? (
+        <>
+          <ul className="divide-y divide-border">
+            {reports.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-center justify-between flex-wrap gap-2 py-4"
+              >
                 <div>
-                  <h3 className="text-sm font-bold text-text-primary">
-                    {report.title}
+                  <h3 className="text-text-primary font-semibold">
+                    {item.reportDate} ·{" "}
+                    {item.status === "DRAFT" ? "Draft" : "Submitted"}
                   </h3>
-                  <p className="mt-0.5 text-xs text-text-muted">
-                    {report.date} • Logged at {report.submittedAt}
+                  <p className="mt-1 text-xs">
+                    {item.submittedAt
+                      ? "Submitted " + stamp(item.submittedAt)
+                      : "Updated " + stamp(item.updatedAt)}
+                    {item.hasManagerFeedback && " · Feedback available"}
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-success/15 text-success">
-                    <CheckCircle2 size={12} />
-                    {report.status}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => downloadReport(report)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold transition-colors border rounded-lg cursor-pointer bg-card border-border text-text-primary hover:border-secondary hover:text-secondary"
-                    title="Download report or attachment"
-                  >
-                    <Download size={13} />
-                    <span>Download</span>
-                  </button>
-
-                  {onDelete && (
-                    <button
-                      type="button"
-                      onClick={() => onDelete(report.id)}
-                      aria-label={`Delete ${report.title}`}
-                      className="p-1.5 transition-colors rounded-lg cursor-pointer text-text-muted hover:text-error hover:bg-error/10"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {report.workText && (
-                <p className="mt-3 text-sm whitespace-pre-wrap text-text-secondary">
-                  {report.workText}
-                </p>
+                <button
+                  className="text-primary bg-background border border-border px-3 py-2 rounded-xl font-semibold"
+                  aria-label={"View details for " + item.reportDate}
+                  onClick={() => inspect(item.id)}
+                >
+                  View details
+                </button>
+              </li>
+            ))}
+          </ul>
+          <EmployeePagination
+            pagination={pagination}
+            total={pagination.totalReports}
+            count={reports.length}
+            noun="report"
+            onPage={(page) => set({ ...filters, page })}
+          />
+        </>
+      ) : (
+        <p role="status">
+          No work reports found for the selected filters.{" "}
+          {filters.page > 1 && (
+            <button className="underline" onClick={() => filter("page", 1)}>
+              First page
+            </button>
+          )}
+        </p>
+      )}
+      {id && (
+        <ReportDialog title="Work report details" onClose={() => inspect(null)}>
+          {detail.loading ? (
+            <p role="status">Loading report…</p>
+          ) : detail.error ? (
+            <p role="alert">
+              {detail.error}{" "}
+              <button className="underline" onClick={detail.retry}>
+                Retry details
+              </button>
+            </p>
+          ) : (
+            <>
+              <ReportContent row={row} />
+              {row.status === "DRAFT" && flags.unavailableReason && (
+                <p>{reasonText(flags.unavailableReason)}</p>
               )}
-
-              {report.file && (
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 mt-3 text-xs border rounded-lg bg-card border-border text-text-primary">
-                  <Paperclip size={13} className="text-secondary" />
-                  <span className="font-medium">{report.file.name}</span>
-                  <span className="text-text-muted">
-                    ({formatBytes(report.file.size)})
-                  </span>
-                </div>
+              {canEdit && (
+                <button
+                  disabled={blocked}
+                  className="bg-primary rounded-xl text-white py-2 px-4"
+                  onClick={() => {
+                    if (onEdit(row.reportDate)) inspect(null);
+                  }}
+                >
+                  Open Draft
+                </button>
               )}
-            </article>
-          ))}
-        </div>
+            </>
+          )}
+          <button className="underline ml-2" onClick={() => inspect(null)}>
+            Close
+          </button>
+        </ReportDialog>
       )}
     </section>
   );

@@ -1,4 +1,5 @@
-import { Router, json } from "express";
+import { Router } from "express";
+import { parseReportJson } from "#src/middleware/reportJson";
 import { authenticate } from "#src/middleware/authenticate";
 import { authorize } from "#src/middleware/authorize";
 import { PERMISSIONS as p } from "#src/constants/permissions";
@@ -102,7 +103,7 @@ for (const [method, path, action, permission, message] of [
         throw new ApiError(415, "Expected application/json.");
       next();
     },
-    json({ limit: "64kb", strict: false }),
+    parseReportJson,
     async (req, res) => {
       const input = parseInput(action, req.body);
       const result = await mutateReport(

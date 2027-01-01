@@ -277,7 +277,7 @@ async function setup(t) {
           "content-type": "application/json",
           authorization: "Bearer " + token,
         },
-        body: JSON.stringify(body),
+        body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
       },
     );
     const result = await response.json();
@@ -1228,7 +1228,9 @@ test("clock-out schema rejects privileged fields, partial content and malformed 
     { workReport: { ...input, challenges: undefined } },
   ])
     await db.close(400, body);
-  await db.close(413, finalBody(null, "界".repeat(2000)));
+  const oversized = finalBody(null, "X".repeat(16384));
+  assert.ok(jsonBytes(oversized) > 64 * 1024);
+  await db.close(413, oversized);
   assert.equal(db.attempts, 0);
 });
 test("combined creation at section limit, server timestamps, read-only reconciliation and repeat conflict", async (t) => {
@@ -1804,4 +1806,99 @@ test("Attendance and Leave coordination rechecks the active session when an appr
   assert.equal(db.attempts, 2);
   assert.equal(db.employee.leaveCoordinationVersion, 6);
   assert.equal(db.requests[0].status, "APPROVED");
+});
+
+const jsonBytes = (body) => Buffer.byteLength(JSON.stringify(body), "utf8");
+
+for (const [language, symbol] of [
+  ["Gujarati", "ક"],
+  ["Hindi", "क"],
+  ["emoji and Gujarati", "😀ક"],
+  ["escaped JSON", "ક\t"],
+]) {
+  test("combined clock-out accepts over 16 KiB of " + language + " once", async (t) => {
+    const db = await reporting(t);
+    await db.open();
+    const text = symbol.repeat(Math.floor(2000 / symbol.length));
+    const body = finalBody(null, text);
+    assert.ok(jsonBytes(body) > 16 * 1024 && jsonBytes(body) <= 64 * 1024);
+    const before = db.attempts;
+    await db.close(200, body);
+    assert.equal(db.attempts, before + 1);
+    assert.equal(db.reports.length, 1);
+    assert.equal(db.reports[0].status, "SUBMITTED");
+    for (const field of REPORT_SECTIONS) {
+      assert.equal(db.reports[0][field], text.trim());
+    }
+    await db.close(409, body);
+    assert.equal(db.reports.length, 1);
+  });
+}
+
+test("clock-out distinguishes transport overflow from section length without completing the session", async (t) => {
+  const db = await reporting(t);
+  await db.open();
+  const before = db.attempts;
+  const body = finalBody(null, "क".repeat(2000));
+  const key = REPORT_SECTIONS[0];
+  body.workReport[key] += "x";
+  assert.ok(jsonBytes(body) > 16384 && jsonBytes(body) < 65536);
+  await db.close(400, body);
+  // JSON whitespace exercises the transport boundary with identical valid report fields.
+  const raw = JSON.stringify(finalBody());
+  const exact = Buffer.from(raw + " ".repeat(65536 - Buffer.byteLength(raw)));
+  const overflow = Buffer.concat([exact, Buffer.from(" ")]);
+  assert.equal(exact.length, 65536);
+  assert.equal(overflow.length, 65537);
+  await db.close(413, overflow);
+  assert.equal(db.attempts, before);
+  assert.equal(db.attendance[0].clockOutAt, null);
+  assert.equal(db.reports.length, 0);
+  await db.close(200, exact);
+  assert.equal(db.attempts, before + 1);
+  assert.equal(db.reports.length, 1);
+});
+
+test("standalone create, edit and version-only submit retain their scoped parser", async (t) => {
+  const db = await setup(t);
+  const sections = finalBody(null, "ક".repeat(2000)).workReport;
+  const content = Object.fromEntries(
+    REPORT_SECTIONS.map((key) => [key, sections[key]]),
+  );
+  const create = { reportDate: day, ...content };
+  assert.ok(jsonBytes(create) > 16384 && jsonBytes(create) < 65536);
+  await db.call("POST", "", 413, { ...create, extra: "x".repeat(65536) });
+  const draft = (await db.call("POST", "", 201, create)).data.report;
+  const path = "/" + draft.id;
+  const update = {
+    ...content,
+    version: draft.version,
+    [REPORT_SECTIONS[0]]: "क".repeat(2000),
+  };
+  assert.ok(jsonBytes(update) > 16384 && jsonBytes(update) < 65536);
+  await db.call("PATCH", path, 413, { ...update, extra: "x".repeat(65536) });
+  const saved = (await db.call("PATCH", path, 200, update)).data.report;
+  assert.equal(saved.version, 1);
+  assert.equal(saved[REPORT_SECTIONS[0]], update[REPORT_SECTIONS[0]]);
+  // Submit retains the same parser. Unexpected fields reach input validation.
+  await db.call("POST", path + "/submit", 400, {
+    version: saved.version,
+    extra: "x".repeat(16385),
+  });
+  await db.call("POST", path + "/submit", 413, {
+    version: saved.version,
+    extra: "x".repeat(65536),
+  });
+  await db.call("POST", path + "/submit", 200, { version: saved.version });
+});
+
+test("ordinary clock-in keeps its 16 KiB parser and optional clock-out remains bodyless", async (t) => {
+  const db = await reporting(t, false);
+  const payload = { note: "a".repeat(16385) };
+  assert.ok(jsonBytes(payload) > 16384 && jsonBytes(payload) < 65536);
+  await db.call("POST", "attendance/clock-in", 413, payload);
+  assert.equal(db.attempts, 0);
+  await db.open();
+  await db.close(200);
+  assert.equal(db.reports.length, 0);
 });

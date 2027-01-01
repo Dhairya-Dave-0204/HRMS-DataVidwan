@@ -1,4 +1,5 @@
 import { Router, json } from "express";
+import { parseReportJson } from "#src/middleware/reportJson";
 
 import { PERMISSIONS } from "#src/constants/permissions";
 
@@ -50,7 +51,7 @@ router.post(
 router.post(
   "/clock-out",
   authorize(PERMISSIONS.ATTENDANCE_CREATE_OWN),
-  parseJson,
+  parseReportJson,
   validateClockOut,
   clockOut,
 );

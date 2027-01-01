@@ -46,8 +46,9 @@ nonnegative safe integer public version. Send either the complete four-section f
 or just the two reference fields for existing submitted evidence. Draft finalization replaces
 all sections, so send the intended final strings including explicit empty strings.
 Every section accepts at most 2,000 JavaScript string units before trimming. One section
-must contain nonblank text. Express enforces 16 KiB on the encoded body. Four full ASCII
-sections fit. Escaped or multibyte JSON can exceed this limit. Check the encoded byte count.
+must contain nonblank text. Express accepts up to 64 KiB (65,536 UTF-8 bytes) of JSON on
+POST /api/v1/attendance/clock-out. Count the serialized envelope, including escapes. A larger
+body returns 413 before report validation. Clock-in retains the 16 KiB limit.
 Reject client identity, policy, lifecycle, feedback, dates, times and statistics.
 
 The success message and Attendance fields are preserved. data.workReport.operation describes
